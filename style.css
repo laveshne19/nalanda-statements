@@ -47,3 +47,6 @@ input.s{flex:1 1 180px}
  table{font-size:10.5px}th{position:static}tr{break-inside:avoid}main{padding:0;max-width:none}
  tr.o1 td,tr.o2 td,tr.o3 td{-webkit-print-color-adjust:exact;print-color-adjust:exact}.badge{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+.grp td{background:#e3f1ea;font-size:13px;color:#0b5d3b;padding:6px 8px}
+#cf,#spf,#sort{max-width:48%}

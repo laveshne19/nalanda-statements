@@ -1,7 +1,7 @@
 /* Nalanda Enterprises - collection & statements app (static PWA). Data file is AES-GCM encrypted; the passcode never leaves the phone. */
 (function(){
 'use strict';
-var APP=document.getElementById('app'), S={d:null,tab:'home',pid:null,q:'',spf:'',minAge:0,from:'',to:'',type:'',sq:'',sort:'out',slug:''};
+var APP=document.getElementById('app'), S={d:null,tab:'home',pid:null,q:'',spf:'',minAge:0,from:'',to:'',type:'',sq:'',sort:'out',slug:'',city:''};
 var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function inr(n){n=Math.round(n||0);var neg=n<0;n=Math.abs(n);var s=String(n),l=s.slice(-3),r=s.slice(0,-3);if(r)l=r.replace(/\B(?=(\d{2})+(?!\d))/g,',')+','+l;return(neg?'-':'')+'\u20B9'+l;}
@@ -42,19 +42,21 @@ async function boot(pass){
   }
   var d=S.d; S.from='20250401'; S.to=String(d.meta.maxdate);
   if(d.meta.role==='admin')S.tab='team';
-  var qs=new URLSearchParams(location.search);if(qs.get('t'))S.tab=qs.get('t');if(qs.get('p')!==null&&d.parties[+qs.get('p')])S.pid=+qs.get('p');
+  var qs=new URLSearchParams(location.search);if(qs.get('t'))S.tab=qs.get('t');if(qs.get('p')!==null&&byId(+qs.get('p')))S.pid=+qs.get('p');
   render();
 }
 /* ------------------------------------------------------------- helpers over data */
 function P(){return S.d.parties;}
-function byId(id){return S.d.parties[id];}
+function byId(id){var m=S.idm;if(!m||m.__n!==S.d.parties.length){m={__n:S.d.parties.length};S.d.parties.forEach(function(p){m[p.id]=p;});S.idm=m;}return m[id];}
 function openBills(){var out=[];P().forEach(function(p){p.bills.forEach(function(b){out.push({p:p,no:b[0],dt:b[1],orig:b[2],open:b[3],age:b[4]});});if(p.older>0)out.push({p:p,no:'Opening / older balance',dt:'',orig:p.older,open:p.older,age:null,older:true});});return out;}
-function spOK(p){return!S.spf||p.sp.indexOf(S.spf)>=0;}
+function cityOf(p){return p.city||'Not set';}
+function spOnly(p){return!S.spf||p.sp.indexOf(S.spf)>=0;}
+function spOK(p){return spOnly(p)&&(!S.city||cityOf(p)===S.city);}
 function over(p,days){var s=0;(p.bills||[]).forEach(function(b){if(b[4]>days)s+=b[3];});return s+(p.older>0?p.older:0);}
 /* ------------------------------------------------------------- shell */
 function shell(inner){
   var d=S.d,adm=d.meta.role==='admin';
-  var tabs=[['home','Home'],['parties','Parties'],['overdue','Overdue'],['sales','Sales'],['inactive','Dealers'],['cash','Cash & Cheques']];
+  var tabs=[['home','Home'],['parties','Parties'],['overdue','Overdue'],['sales','Sales'],['routes','Routes / Cities'],['inactive','Dealers'],['cash','Cash & Cheques']];
   if(adm)tabs.unshift(['team','Team']);
   APP.innerHTML='<header class="noprint"><div class="top"><div><h1>Nalanda Enterprises</h1><small>'+esc(d.meta.name)+' &middot; updated '+esc(d.meta.updated)+'</small></div><button class="rf" id="rf">Refresh</button></div><nav>'+tabs.map(function(t){return'<button data-t="'+t[0]+'" class="'+(S.tab===t[0]&&!S.pid?'on':'')+'">'+t[1]+'</button>';}).join('')+'</nav></header><main>'+inner+'</main>';
   document.getElementById('rf').onclick=function(){location.reload();};
@@ -63,16 +65,20 @@ function shell(inner){
 }
 function render(){
   if(S.pid!=null){shell(statementView(byId(S.pid)));bindStatement();return;}
-  var v={home:homeView,team:teamView,parties:partiesView,overdue:overdueView,sales:salesView,inactive:inactiveView,cash:cashView}[S.tab]||homeView;
+  var v={home:homeView,team:teamView,parties:partiesView,overdue:overdueView,sales:salesView,inactive:inactiveView,routes:routesView,cash:cashView}[S.tab]||homeView;
   shell(v());bindCommon();
 }
 function bindCommon(){
   var q=document.getElementById('q');if(q){q.oninput=function(){S.q=q.value;var pos=q.selectionStart;render();var n=document.getElementById('q');n.focus();n.setSelectionRange(pos,pos);};}
-  var s=document.getElementById('spf');if(s)s.onchange=function(){S.spf=s.value;render();};
+  var s=document.getElementById('spf');if(s)s.onchange=function(){S.spf=s.value;S.city='';render();};
+  var cf=document.getElementById('cf');if(cf)cf.onchange=function(){S.city=cf.value;render();};
+  var pp=document.getElementById('pdfl');if(pp)pp.onclick=function(){shareListPdf();};
   var m=document.getElementById('minAge');if(m)m.onchange=function(){S.minAge=+m.value;render();};
   var so=document.getElementById('sort');if(so)so.onchange=function(){S.sort=so.value;render();};
 }
-function spSelect(){if(S.d.meta.role!=='admin')return'';var sps=(S.d.sps||[]).map(function(x){return x.name;});return'<select id="spf"><option value="">All salespeople</option>'+sps.map(function(n){return'<option '+(S.spf===n?'selected':'')+'>'+esc(n)+'</option>';}).join('')+'</select>';}
+function citySelect(){var m={};P().filter(spOnly).forEach(function(p){var c=cityOf(p);(m[c]=m[c]||{n:0,o:0});m[c].n++;m[c].o+=Math.max(0,p.bal);});var ks=Object.keys(m).sort(function(a,b){return a==='Not set'?1:b==='Not set'?-1:m[b].o-m[a].o;});
+  return'<select id="cf"><option value="">All routes / cities</option>'+ks.map(function(c){return'<option value="'+esc(c)+'" '+(S.city===c?'selected':'')+'>'+esc(c)+' ('+m[c].n+')</option>';}).join('')+'</select>';}
+function spSelect(){var h='';if(S.d.meta.role==='admin'){var sps=(S.d.sps||[]).map(function(x){return x.name;});h='<select id="spf"><option value="">All salespeople</option>'+sps.map(function(n){return'<option '+(S.spf===n?'selected':'')+'>'+esc(n)+'</option>';}).join('')+'</select>';}return h+citySelect();}
 /* ------------------------------------------------------------- HOME */
 function homeView(){
   var d=S.d,k=d.kpi,parts=P().filter(spOK),h='';
@@ -106,11 +112,11 @@ window.__sp=function(n){S.spf=n;S.tab='home';render();};
 /* ------------------------------------------------------------- PARTIES */
 function partiesView(){
   var q=S.q.toLowerCase(),list=P().filter(spOK).filter(function(p){return!q||p.n.toLowerCase().indexOf(q)>=0||(p.city||'').toLowerCase().indexOf(q)>=0;});
-  var f={out:function(a,b){return b.bal-a.bal;},age:function(a,b){return(b.age||0)-(a.age||0);},name:function(a,b){return a.n.localeCompare(b.n);},sale:function(a,b){return(b.ms[b.ms.length-1])-(a.ms[a.ms.length-1]);}};
+  var f={out:function(a,b){return b.bal-a.bal;},age:function(a,b){return(b.age||0)-(a.age||0);},name:function(a,b){return a.n.localeCompare(b.n);},sale:function(a,b){return(b.ms[b.ms.length-1])-(a.ms[a.ms.length-1]);},city:function(a,b){var x=cityOf(a),y=cityOf(b);if(x!==y)return x==='Not set'?1:y==='Not set'?-1:x.localeCompare(y);return b.bal-a.bal;}};
   list.sort(f[S.sort]||f.out);
   var tot=list.reduce(function(s,p){return s+Math.max(0,p.bal);},0);
-  var h='<div class="card"><div class="row"><input class="s" id="q" placeholder="Search party / city" value="'+esc(S.q)+'">'+spSelect()+'<select id="sort"><option value="out" '+(S.sort==='out'?'selected':'')+'>Sort: outstanding</option><option value="age" '+(S.sort==='age'?'selected':'')+'>Sort: oldest due</option><option value="name" '+(S.sort==='name'?'selected':'')+'>Sort: name</option><option value="sale" '+(S.sort==='sale'?'selected':'')+'>Sort: sales this month</option></select></div><div class="sub">'+list.length+' parties &middot; total receivable '+inr(tot)+'</div></div>';
-  h+='<div class="card"><div class="wrap"><table><tr><th>Party</th><th class="r">Outstanding</th><th>Oldest due</th><th class="r">Last bill</th></tr>'+list.slice(0,400).map(function(p){return'<tr class="click" data-pid="'+p.id+'"><td><div class="name">'+esc(p.n)+'</div><div class="sub">'+esc(p.city||'')+(S.d.meta.role==='admin'?' &middot; '+esc(p.sp.join(', ')):'')+'</div></td><td class="r"><b>'+inr(p.bal)+'</b></td><td>'+(p.bal>0.5?ageBadge(p.age):'<span class="pill">clear</span>')+'</td><td class="r sub">'+(p.ls?dd(p.ls):'-')+'</td></tr>';}).join('')+'</table></div></div>';
+  var h='<div class="card"><div class="row"><input class="s" id="q" placeholder="Search party / city" value="'+esc(S.q)+'">'+spSelect()+'<select id="sort"><option value="out" '+(S.sort==='out'?'selected':'')+'>Sort: outstanding</option><option value="age" '+(S.sort==='age'?'selected':'')+'>Sort: oldest due</option><option value="name" '+(S.sort==='name'?'selected':'')+'>Sort: name</option><option value="sale" '+(S.sort==='sale'?'selected':'')+'>Sort: sales this month</option><option value="city" '+(S.sort==='city'?'selected':'')+'>Sort: route / city wise</option></select><button class="btn sm o" id="pdfl">PDF of this list</button></div><div class="sub">'+list.length+' parties &middot; total receivable '+inr(tot)+'</div></div>';
+  h+='<div class="card"><div class="wrap"><table><tr><th>Party</th><th class="r">Outstanding</th><th>Oldest due</th><th class="r">Last bill</th></tr>'+list.slice(0,600).map(function(p,i,arr){var gh='';if(S.sort==='city'&&(i===0||cityOf(arr[i-1])!==cityOf(p))){var cc=cityOf(p),cs=list.filter(function(x){return cityOf(x)===cc;});gh='<tr class="grp"><td colspan="4"><b>'+esc(cc)+'</b> &middot; '+cs.length+' parties &middot; '+inr(cs.reduce(function(s,x){return s+Math.max(0,x.bal);},0))+'</td></tr>';}return gh+'<tr class="click" data-pid="'+p.id+'"><td><div class="name">'+esc(p.n)+'</div><div class="sub">'+esc(p.city||'')+(S.d.meta.role==='admin'?' &middot; '+esc(p.sp.join(', ')):'')+'</div></td><td class="r"><b>'+inr(p.bal)+'</b></td><td>'+(p.bal>0.5?ageBadge(p.age):'<span class="pill">clear</span>')+'</td><td class="r sub">'+(p.ls?dd(p.ls):'-')+'</td></tr>';}).join('')+'</table></div></div>';
   return h;
 }
 /* ------------------------------------------------------------- OVERDUE invoices */
@@ -162,7 +168,7 @@ function statementView(p){
   h+='<div class="printhead"><h2 style="margin:0">Nalanda Enterprises</h2><div>Statement of account</div></div>';
   h+='<div class="card"><div class="name" style="font-size:18px">'+esc(p.n)+'</div><div class="sub">'+esc(p.city||'')+(p.ph?' &middot; '+esc(p.ph):'')+(d.meta.role==='admin'?' &middot; '+esc(p.sp.join(', ')):'')+'</div>'+
      '<div class="grid" style="margin-top:8px"><div class="kpi"><div class="l">Outstanding</div><div class="v">'+inr(p.bal)+'</div></div><div class="kpi red"><div class="l">Oldest pending</div><div class="v">'+(p.bal>0.5&&p.age!=null?p.age+' days':(p.older>0?'older':'-'))+'</div></div><div class="kpi"><div class="l">Pending over 30 days</div><div class="v">'+inr(over(p,30))+'</div></div><div class="kpi"><div class="l">Last payment</div><div class="v" style="font-size:16px">'+(p.lr?dd(p.lr)+'<br><span class="sub">'+inr(p.lra)+'</span>':'-')+'</div></div></div>'+
-     '<div class="row noprint">'+(p.ph?'<a class="btn sm" href="tel:'+esc(p.ph)+'">Call</a>':'')+'<button class="btn sm w" id="wa">WhatsApp reminder</button><button class="btn sm" id="shr">Share</button><button class="btn sm o" id="prn">Download / Print PDF</button></div></div>';
+     '<div class="row noprint">'+(p.ph?'<a class="btn sm" href="tel:'+esc(p.ph)+'">Call</a>':'')+'<button class="btn sm w" id="wa">WhatsApp reminder</button><button class="btn sm" id="shr">Share PDF</button><button class="btn sm o" id="prn">Download PDF</button></div></div>';
   if(p.bal>0.5){h+='<div class="card"><h3>Pending invoices (oldest first)</h3><div class="wrap"><table><tr><th>Invoice</th><th>Date</th><th class="r">Bill amount</th><th class="r">Pending</th><th>Days overdue</th></tr>'+
      ob.map(function(b){return'<tr class="o'+ageCls(b[4])+'"><td>'+esc(b[0])+'</td><td>'+dd(b[1])+'</td><td class="r">'+inr(b[2])+'</td><td class="r"><b>'+inr(b[3])+'</b></td><td>'+ageBadge(b[4])+'</td></tr>';}).join('')+
      (p.older>0?'<tr class="o3"><td colspan="3">Opening / older balance (bills before the history window)</td><td class="r"><b>'+inr(p.older)+'</b></td><td><span class="badge a3">older</span></td></tr>':'')+'</table></div></div>';}
@@ -189,9 +195,94 @@ function bindStatement(){
   document.getElementById('ty').onchange=function(){S.type=this.value;render();};
   var sq=document.getElementById('sq');sq.oninput=function(){S.sq=sq.value;var pos=sq.selectionStart;render();var n=document.getElementById('sq');n.focus();n.setSelectionRange(pos,pos);};
   document.getElementById('wa').onclick=function(){var ph=(p.ph||'').replace(/\D/g,'');if(ph.length===10)ph='91'+ph;window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(waText(p)),'_blank');};
-  document.getElementById('shr').onclick=function(){var t=waText(p);if(navigator.share)navigator.share({title:'Statement - '+p.n,text:t}).catch(function(){});else{navigator.clipboard&&navigator.clipboard.writeText(t);alert('Statement text copied');}};
-  document.getElementById('prn').onclick=function(){window.print();};
+  var pn='Statement_'+fname(p.n)+'_'+iso(S.d.meta.today)+'.pdf';
+  document.getElementById('shr').onclick=function(){deliver(statementPdf(p),pn,'Statement - '+p.n);};
+  document.getElementById('prn').onclick=function(){dlBlob(statementPdf(p),pn);};
 }
+/* ------------------------------------------------------------- ROUTES / CITIES */
+function routesView(){
+  var m={};P().filter(spOnly).forEach(function(p){var c=cityOf(p),x=(m[c]=m[c]||{c:c,n:0,o:0,o30:0,coll:0,sale:0});x.n++;x.o+=Math.max(0,p.bal);x.o30+=over(p,30);x.coll+=p.mc[p.mc.length-1]||0;x.sale+=p.ms[p.ms.length-1]||0;});
+  var rs=Object.keys(m).map(function(k){return m[k];}).sort(function(a,b){return a.c==='Not set'?1:b.c==='Not set'?-1:b.o-a.o;});
+  var sm=function(f){return rs.reduce(function(s,x){return s+x[f];},0);};
+  var h='<div class="card"><div class="row">'+spSelect()+'</div><h3>Route / city wise - outstanding</h3><div class="sub">Tap a city to see only its dealers.</div><div class="wrap"><table><tr><th>City / route</th><th class="r">Dealers</th><th class="r">Outstanding</th><th class="r">Over 30d</th><th class="r">Collected</th><th class="r">Sales</th></tr>'+
+    rs.map(function(x){return'<tr class="click" onclick="window.__city(\''+esc(x.c).replace(/'/g,"\\'")+'\')"><td class="name">'+esc(x.c)+'</td><td class="r">'+x.n+'</td><td class="r"><b>'+inr(x.o)+'</b></td><td class="r">'+inr(x.o30)+'</td><td class="r">'+inr(x.coll)+'</td><td class="r">'+inr(x.sale)+'</td></tr>';}).join('')+
+    '<tr><td><b>Total</b></td><td class="r">'+sm('n')+'</td><td class="r"><b>'+inr(sm('o'))+'</b></td><td class="r">'+inr(sm('o30'))+'</td><td class="r">'+inr(sm('coll'))+'</td><td class="r">'+inr(sm('sale'))+'</td></tr></table></div></div>';
+  return h;
+}
+window.__city=function(c){S.city=c;S.tab='parties';S.sort='out';render();};
+/* ------------------------------------------------------------- PDF (built on the phone, no internet needed) */
+var HW=[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+function pdfClean(s){return String(s==null?'':s).replace(/\u20B9/g,'Rs.').replace(/[\u2013\u2014]/g,'-').replace(/&amp;/g,'&').replace(/[^\x20-\x7E]/g,'?');}
+function tw(s,sz,b){var w=0;for(var i=0;i<s.length;i++){var c=s.charCodeAt(i)-32;w+=(HW[c]||556);}return w*sz/1000*(b?1.07:1);}
+function fit(s,w,sz,b){s=pdfClean(s);if(tw(s,sz,b)<=w)return s;while(s.length>1&&tw(s+'..',sz,b)>w)s=s.slice(0,-1);return s+'..';}
+function pdfEsc(s){return s.replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)');}
+function PdfDoc(){this.pages=[];this.cur=null;this.y=0;this.W=595;this.H=842;this.M=28;this.newPage();}
+PdfDoc.prototype.newPage=function(){this.cur=[];this.pages.push(this.cur);this.y=this.H-this.M;};
+PdfDoc.prototype.text=function(x,y,s,sz,b,gray){s=pdfEsc(pdfClean(s));this.cur.push((gray!=null?gray+' g ':'0 g ')+'BT /'+(b?'F2':'F1')+' '+sz+' Tf '+x.toFixed(1)+' '+y.toFixed(1)+' Td ('+s+') Tj ET');};
+PdfDoc.prototype.rect=function(x,y,w,h,rgb){this.cur.push(rgb+' rg '+x.toFixed(1)+' '+y.toFixed(1)+' '+w.toFixed(1)+' '+h.toFixed(1)+' re f');};
+PdfDoc.prototype.line=function(x1,y1,x2,y2){this.cur.push('0.75 G 0.4 w '+x1.toFixed(1)+' '+y1.toFixed(1)+' m '+x2.toFixed(1)+' '+y2.toFixed(1)+' l S');};
+PdfDoc.prototype.need=function(h){if(this.y-h<this.M+14)this.newPage();};
+PdfDoc.prototype.para=function(s,sz,b,gray){this.need(sz+6);this.text(this.M,this.y-sz,s,sz,b,gray);this.y-=sz+5;};
+/* cols: [{h,w,a:'l'|'r'}]; rows: arrays of strings or {c:[..],bold:1,fill:'r g b'} */
+PdfDoc.prototype.table=function(cols,rows,sz){sz=sz||8;var self=this,rh=sz+5,tot=cols.reduce(function(s,c){return s+c.w;},0),k=(this.W-2*this.M)/tot;
+  function head(){self.need(rh*2);self.rect(self.M,self.y-rh,self.W-2*self.M,rh,'0.043 0.365 0.231');var x=self.M;cols.forEach(function(c){var w=c.w*k,t=fit(c.h,w-4,sz,1);self.cur.push('1 g BT /F2 '+sz+' Tf '+(c.a==='r'?(x+w-2-tw(t,sz,1)):(x+2)).toFixed(1)+' '+(self.y-rh+3).toFixed(1)+' Td ('+pdfEsc(t)+') Tj ET');x+=w;});self.y-=rh;}
+  head();
+  rows.forEach(function(r){var cells=r.c||r;if(self.y-rh<self.M+14){self.newPage();head();}
+    if(r.bg)self.rect(self.M,self.y-rh,self.W-2*self.M,rh,r.bg);
+    var x=self.M;cols.forEach(function(c,i){var w=c.w*k,t=fit(cells[i]==null?'':cells[i],w-4,sz,r.bold);if(t){self.text(c.a==='r'?(x+w-2-tw(t,sz,r.bold)):(x+2),self.y-rh+3,t,sz,r.bold);}x+=w;});
+    self.line(self.M,self.y-rh,self.W-self.M,self.y-rh);self.y-=rh;});
+  this.y-=8;};
+PdfDoc.prototype.blob=function(){
+  var objs=[],self=this;function add(s){objs.push(s);return objs.length;}
+  add('<< /Type /Catalog /Pages 2 0 R >>');add('PAGES');
+  var f1=add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'),f2=add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  var kids=[],n=this.pages.length;
+  this.pages.forEach(function(pg,i){var foot='0.4 g BT /F1 7 Tf '+self.M+' 16 Td (Nalanda Enterprises - page '+(i+1)+' of '+n+(self.foot?' - '+pdfEsc(pdfClean(self.foot)):'')+') Tj ET';var st=pg.join('\n')+'\n'+foot;var c=add('<< /Length '+st.length+' >>\nstream\n'+st+'\nendstream');kids.push(add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+self.W+' '+self.H+'] /Resources << /Font << /F1 '+f1+' 0 R /F2 '+f2+' 0 R >> >> /Contents '+c+' 0 R >>'));});
+  objs[1]='<< /Type /Pages /Count '+n+' /Kids ['+kids.map(function(k){return k+' 0 R';}).join(' ')+'] >>';
+  var out='%PDF-1.4\n',off=[];objs.forEach(function(o,i){off.push(out.length);out+=(i+1)+' 0 obj\n'+o+'\nendobj\n';});
+  var xr=out.length;out+='xref\n0 '+(objs.length+1)+'\n0000000000 65535 f \n'+off.map(function(o){return('0000000000'+o).slice(-10)+' 00000 n \n';}).join('')+'trailer\n<< /Size '+(objs.length+1)+' /Root 1 0 R >>\nstartxref\n'+xr+'\n%%EOF';
+  var u=new Uint8Array(out.length);for(var i=0;i<out.length;i++)u[i]=out.charCodeAt(i)&255;return new Blob([u],{type:'application/pdf'});};
+function pdfInr(n){return inr(n).replace('\u20B9','');}
+function statementPdf(p){
+  var d=S.d,sr=statementRows(p),doc=new PdfDoc();doc.foot='Updated '+d.meta.updated;
+  doc.text(doc.M,doc.y-16,'Nalanda Enterprises',16,1);doc.y-=20;doc.para('Statement of account - '+dstr(iso(d.meta.today)),9,0,0.35);
+  doc.y-=4;doc.para(p.n,13,1);doc.para((p.city||'')+(p.ph?'   Phone: '+p.ph:''),9,0,0.35);
+  doc.para('Outstanding (Rs.): '+pdfInr(p.bal)+'     Oldest pending: '+(p.bal>0.5&&p.age!=null?p.age+' days':(p.older>0?'older':'-'))+'     Over 30 days (Rs.): '+pdfInr(over(p,30)),9.5,1);doc.y-=4;
+  if(p.bal>0.5){doc.para('Pending invoices (oldest first)',10,1);var ob=p.bills.slice().sort(function(a,b){return b[4]-a[4];});
+    var rows=ob.map(function(b){return[b[0],dd(b[1]),pdfInr(b[2]),pdfInr(b[3]),b[4]+' days'];});if(p.older>0)rows.push({c:['Opening / older balance','','',pdfInr(p.older),'older'],bold:1});
+    rows.push({c:['Total pending','','',pdfInr(p.bal),''],bold:1,bg:'0.92 0.96 0.94'});
+    doc.table([{h:'Invoice',w:150},{h:'Date',w:70},{h:'Bill amount',w:90,a:'r'},{h:'Pending (Rs.)',w:90,a:'r'},{h:'Days overdue',w:80,a:'r'}],rows,8.5);}
+  var dr=0,cr=0;sr.rows.forEach(function(r){dr+=r[3];cr+=r[4];});
+  doc.para('Ledger statement: '+dstr(S.from)+' to '+dstr(S.to)+(S.type?' ('+S.type+' only)':''),10,1);
+  var lr=[{c:['','Opening balance','','','',pdfInr(sr.open)],bold:1}];
+  sr.rows.forEach(function(r){lr.push([dstr(r[0]),r[1]+(r[6]?' - '+r[6]:''),r[2],r[3]?pdfInr(r[3]):'',r[4]?pdfInr(r[4]):'',pdfInr(r[5])]);});
+  lr.push({c:['','Total','',pdfInr(dr),pdfInr(cr),pdfInr(sr.rows.length?sr.rows[sr.rows.length-1][5]:sr.open)],bold:1,bg:'0.92 0.96 0.94'});
+  doc.table([{h:'Date',w:48},{h:'Particulars',w:200},{h:'No',w:80},{h:'Debit',w:62,a:'r'},{h:'Credit',w:62,a:'r'},{h:'Balance',w:70,a:'r'}],lr,7.5);
+  doc.para('Debit = sale / charge, Credit = payment / credit note. Positive balance = amount due to Nalanda Enterprises.',7.5,0,0.4);
+  return doc.blob();
+}
+function listPdf(){
+  var q=S.q.toLowerCase(),list=P().filter(spOK).filter(function(p){return!q||p.n.toLowerCase().indexOf(q)>=0||(p.city||'').toLowerCase().indexOf(q)>=0;}).filter(function(p){return p.bal>0.5;});
+  list.sort(function(a,b){var x=cityOf(a),y=cityOf(b);if(x!==y)return x==='Not set'?1:y==='Not set'?-1:x.localeCompare(y);return b.bal-a.bal;});
+  var doc=new PdfDoc(),d=S.d;doc.foot='Updated '+d.meta.updated;
+  doc.text(doc.M,doc.y-16,'Nalanda Enterprises',16,1);doc.y-=20;
+  doc.para('Outstanding list - '+(S.spf||d.meta.name)+(S.city?' - '+S.city:' - all routes')+' - as on '+dstr(iso(d.meta.today)),9.5,1);doc.y-=2;
+  var rows=[],cc=null,sub=0,tot=0;
+  function flush(){if(cc!==null)rows.push({c:['Total '+cc,'','',pdfInr(sub),''],bold:1,bg:'0.92 0.96 0.94'});}
+  list.forEach(function(p){var c=cityOf(p);if(c!==cc){flush();cc=c;sub=0;}sub+=p.bal;tot+=p.bal;rows.push([p.n,c,p.ph||'',pdfInr(p.bal),p.age!=null?p.age+' d':'-']);});
+  flush();rows.push({c:['GRAND TOTAL ('+list.length+' parties)','','',pdfInr(tot),''],bold:1,bg:'0.85 0.93 0.89'});
+  doc.table([{h:'Party',w:210},{h:'City',w:80},{h:'Phone',w:80},{h:'Outstanding (Rs.)',w:90,a:'r'},{h:'Oldest',w:50,a:'r'}],rows,8);
+  return doc.blob();
+}
+function dlBlob(blob,name){var a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(u);a.remove();},4000);}
+function deliver(blob,name,title){
+  var f=null;try{f=new File([blob],name,{type:'application/pdf'});}catch(e){}
+  if(f&&navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:title,text:title}).catch(function(){});return;}
+  dlBlob(blob,name);
+}
+function fname(s){return String(s).replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,50)||'statement';}
+function shareListPdf(){deliver(listPdf(),'Outstanding_'+fname(S.city||S.spf||'all')+'_'+iso(S.d.meta.today)+'.pdf','Outstanding list - '+(S.city||'all routes'));}
 window.addEventListener('hashchange',function(){if(/k=/.test(location.hash))boot();});
+if('serviceWorker' in navigator){var _rl=false;navigator.serviceWorker.addEventListener('controllerchange',function(){if(_rl||!navigator.serviceWorker.controller)return;_rl=true;});}
 boot();
 })();
