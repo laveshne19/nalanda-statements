@@ -1,7 +1,7 @@
 /* Nalanda Enterprises - collection & statements app (static PWA). Data file is AES-GCM encrypted; the passcode never leaves the phone. */
 (function(){
 'use strict';
-var APP=document.getElementById('app'), S={d:null,tab:'home',pid:null,q:'',spf:'',minAge:0,from:'',to:'',type:'',sq:'',sort:'out',slug:'',city:''};
+var APP=document.getElementById('app'), S={scp:'',d:null,tab:'home',pid:null,q:'',spf:'',minAge:0,from:'',to:'',type:'',sq:'',sort:'out',slug:'',city:''};
 var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function inr(n){n=Math.round(n||0);var neg=n<0;n=Math.abs(n);var s=String(n),l=s.slice(-3),r=s.slice(0,-3);if(r)l=r.replace(/\B(?=(\d{2})+(?!\d))/g,',')+','+l;return(neg?'-':'')+'\u20B9'+l;}
@@ -56,7 +56,8 @@ function over(p,days){var s=0;(p.bills||[]).forEach(function(b){if(b[4]>days)s+=
 /* ------------------------------------------------------------- shell */
 function shell(inner){
   var d=S.d,adm=d.meta.role==='admin';
-  var tabs=[['home','Home'],['parties','Parties'],['overdue','Overdue'],['sales','Sales'],['routes','Routes / Cities'],['inactive','Dealers'],['cash','Cash & Cheques']];
+  var tabs=[['home','Home'],['scheme','Incentive'],['parties','Parties'],['overdue','Overdue'],['sales','Sales'],['routes','Routes / Cities'],['inactive','Dealers'],['cash','Cash & Cheques']];
+  if(!d.scheme)tabs=tabs.filter(function(t){return t[0]!=='scheme';});
   if(adm)tabs.unshift(['team','Team']);
   APP.innerHTML='<header class="noprint"><div class="top"><div><h1>Nalanda Enterprises</h1><small>'+esc(d.meta.name)+' &middot; updated '+esc(d.meta.updated)+'</small></div><button class="rf" id="rf">Refresh</button></div><nav>'+tabs.map(function(t){return'<button data-t="'+t[0]+'" class="'+(S.tab===t[0]&&!S.pid?'on':'')+'">'+t[1]+'</button>';}).join('')+'</nav></header><main>'+inner+'</main>';
   document.getElementById('rf').onclick=function(){location.reload();};
@@ -65,12 +66,13 @@ function shell(inner){
 }
 function render(){
   if(S.pid!=null){shell(statementView(byId(S.pid)));bindStatement();return;}
-  var v={home:homeView,team:teamView,parties:partiesView,overdue:overdueView,sales:salesView,inactive:inactiveView,routes:routesView,cash:cashView}[S.tab]||homeView;
+  var v={home:homeView,team:teamView,parties:partiesView,overdue:overdueView,sales:salesView,inactive:inactiveView,routes:routesView,scheme:schemeView,cash:cashView}[S.tab]||homeView;
   shell(v());bindCommon();
 }
 function bindCommon(){
   var q=document.getElementById('q');if(q){q.oninput=function(){S.q=q.value;var pos=q.selectionStart;render();var n=document.getElementById('q');n.focus();n.setSelectionRange(pos,pos);};}
   var s=document.getElementById('spf');if(s)s.onchange=function(){S.spf=s.value;S.city='';render();};
+  var sp_=document.getElementById('scp');if(sp_)sp_.onchange=function(){S.scp=sp_.value;render();};
   var cf=document.getElementById('cf');if(cf)cf.onchange=function(){S.city=cf.value;render();};
   var pp=document.getElementById('pdfl');if(pp)pp.onclick=function(){shareListPdf();};
   var m=document.getElementById('minAge');if(m)m.onchange=function(){S.minAge=+m.value;render();};
@@ -282,6 +284,34 @@ function deliver(blob,name,title){
 }
 function fname(s){return String(s).replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,50)||'statement';}
 function shareListPdf(){deliver(listPdf(),'Outstanding_'+fname(S.city||S.spf||'all')+'_'+iso(S.d.meta.today)+'.pdf','Outstanding list - '+(S.city||'all routes'));}
+/* ------------------------------------------------------------- SCHEME / INCENTIVE */
+function schemeView(){
+  var d=S.d,sc=d.scheme;if(!sc)return'<div class="card">No scheme running.</div>';
+  var names=Object.keys(sc.persons);if(!names.length)return'<div class="card">No scheme data for you yet.</div>';
+  if(!S.scp||names.indexOf(S.scp)<0)S.scp=names[0];
+  var r=sc.persons[S.scp],adm=d.meta.role==='admin',h='';
+  var kp=adm?((d.sps||[]).filter(function(x){return x.name===S.scp})[0]||{}):d.kpi;
+  var pc=function(a,b){return b?Math.min(100,Math.round(100*a/b)):0;};
+  var bar=function(a,b){var p=b?Math.min(100,100*a/b):0;return'<div class="bar"><i style="width:'+p+'%"></i></div>';};
+  h+='<div class="card"><div class="row">'+(adm?'<select id="scp">'+names.map(function(n){return'<option '+(n===S.scp?'selected':'')+'>'+esc(n)+'</option>';}).join('')+'</select>':'')+'</div><h3>'+esc(sc.name)+' ('+dd(sc.from)+' to '+dd(sc.to)+')</h3><div class="sub">Updated '+esc(sc.updated)+' &middot; refreshed 4 times a day from invoices in Zoho (net of credit notes)</div></div>';
+  h+='<div class="grid"><div class="card kpi"><div class="l">Sales target</div><div class="v">'+lk(kp.sales||0)+'</div><div class="l">of '+lk(r.sales_target||kp.starget||0)+' ('+pc(kp.sales||0,r.sales_target||kp.starget)+'%)</div>'+bar(kp.sales||0,r.sales_target||kp.starget)+'</div>'+
+     '<div class="card kpi grn"><div class="l">Collection target</div><div class="v">'+lk(kp.coll||0)+'</div><div class="l">of '+lk(r.coll_target||kp.ctarget||0)+' ('+pc(kp.coll||0,r.coll_target||kp.ctarget)+'%)</div>'+bar(kp.coll||0,r.coll_target||kp.ctarget)+'</div>'+
+     '<div class="card kpi"><div class="l">Incentive earned so far</div><div class="v">'+inr(r.total_earned)+'</div><div class="l">of '+(r.has_targets?'up to '+inr(r.total_max):'max - item targets awaited')+'</div></div></div>';
+  if(!r.has_targets)h+='<div class="card tips"><p><b>Item targets for '+esc(r.person)+' are being added.</b> Until then you can see the units you have sold of every scheme item and the per-unit rates. Earnings show as soon as targets are loaded.</p></div>';
+  h+='<div class="card"><h3>Money on the table</h3><div class="wrap"><table><tr><th>Incentive</th><th class="r">Maximum</th><th class="r">Earned</th></tr>'+
+     '<tr><td>A. Focus Model (needs 60% overall to unlock)</td><td class="r">'+inr(r.A.max)+'</td><td class="r"><b>'+inr(r.A.earned)+'</b></td></tr>'+
+     '<tr><td>B. Focus Items (every item target must be met)</td><td class="r">'+inr(r.B.max)+'</td><td class="r"><b>'+inr(r.B.earned)+'</b></td></tr>'+
+     '<tr><td>C. Per-unit incentive (60% of item target, min billing price)</td><td class="r">'+(r.has_targets?inr(r.C.max):'-')+'</td><td class="r"><b>'+inr(r.C.earned)+'</b></td></tr>'+
+     '<tr><td><b>Total</b></td><td class="r"><b>'+inr(r.total_max)+'</b></td><td class="r"><b>'+inr(r.total_earned)+'</b></td></tr></table></div></div>';
+  var tdy=function(n){return n>0?' <span class="pill">+'+n+' today</span>':'';};
+  h+='<div class="card"><h3>A. Focus Model - '+inr(r.A.max)+' (10 items x '+inr(r.A.per_item)+', pro-rata; paid only if overall is 60% or more)</h3><div class="sub">Overall now: <b>'+(r.A.overall==null?'-':Math.round(100*r.A.overall)+'%')+'</b> '+(r.A.unlocked?'<span class="badge a0">UNLOCKED</span>':'<span class="badge a2">below 60% - not paid yet</span>')+'</div><div class="wrap"><table><tr><th>Model</th><th class="r">Target</th><th class="r">Sold</th><th class="r">Pending</th><th class="r">%</th><th class="r">Earned</th></tr>'+
+    r.A.items.map(function(x){return'<tr><td>'+esc(x.label)+tdy(x.today)+'</td><td class="r">'+(x.target==null?'-':x.target)+'</td><td class="r"><b>'+x.sold+'</b></td><td class="r">'+(x.pending==null?'-':x.pending)+'</td><td class="r">'+(x.pct==null?'-':Math.round(100*x.pct)+'%')+'</td><td class="r">'+inr(x.earned)+'</td></tr>';}).join('')+'<tr><td colspan="5"><b>Earned</b></td><td class="r"><b>'+inr(r.A.earned)+'</b></td></tr></table></div></div>';
+  h+='<div class="card"><h3>B. Focus Items - '+inr(r.B.max)+' (every item target must be met)</h3><div class="sub"><b>'+r.B.done+' of '+r.B.total+'</b> items complete. <span class="badge a3">STOCK CLEARANCE</span> = the 7 new items.</div><div class="wrap"><table><tr><th>Item</th><th class="r">Target</th><th class="r">Sold</th><th class="r">Pending</th><th></th></tr>'+
+    r.B.items.map(function(x){return'<tr><td>'+esc(x.label)+(x.clear?' <span class="badge a3">STOCK CLEARANCE</span>':'')+tdy(x.today)+'</td><td class="r">'+(x.target==null?'-':x.target)+'</td><td class="r"><b>'+x.sold+'</b></td><td class="r">'+(x.pending==null?'-':x.pending)+'</td><td>'+(x.done?'<span class="badge a0">done</span>':'')+'</td></tr>';}).join('')+'</table></div></div>';
+  h+='<div class="card"><h3>C. Per-unit incentive - on top of A and B</h3><div class="sub">Rate is paid per unit billed at or above the minimum price (incl. GST), only after you sell 60% of the item target. Units billed below the minimum earn nothing.</div><div class="wrap"><table><tr><th>Item</th><th class="r">Rs/unit</th><th class="r">Min price</th><th class="r">Target</th><th class="r">Unlock at</th><th class="r">Sold</th><th class="r">At/above min</th><th>Status</th><th class="r">Earned</th></tr>'+
+    r.C.items.map(function(x){var st=x.target==null?'<span class="sub">target awaited</span>':x.eligible?'<span class="badge a0">earning</span>':'<span class="badge a1">sell '+x.to_unlock+' more to unlock</span>';return'<tr><td>'+esc(x.label)+tdy(x.today)+'</td><td class="r">'+inr(x.rate)+'</td><td class="r">'+(x.min?inr(x.min):'any')+'</td><td class="r">'+(x.target==null?'-':x.target)+'</td><td class="r">'+(x.need==null?'-':x.need)+'</td><td class="r"><b>'+x.sold+'</b></td><td class="r">'+x.qual+(x.below?' <span class="sub">('+x.below+' below min)</span>':'')+'</td><td>'+st+'</td><td class="r"><b>'+inr(x.earned)+'</b></td></tr>';}).join('')+'<tr><td colspan="8"><b>Earned</b></td><td class="r"><b>'+inr(r.C.earned)+'</b></td></tr></table></div></div>';
+  return h;
+}
 window.addEventListener('hashchange',function(){if(/k=/.test(location.hash))boot();});
 if('serviceWorker' in navigator){var _rl=false;navigator.serviceWorker.addEventListener('controllerchange',function(){if(_rl||!navigator.serviceWorker.controller)return;_rl=true;});}
 boot();
