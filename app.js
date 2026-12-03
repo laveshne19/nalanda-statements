@@ -79,8 +79,6 @@ function bindCommon(){
   var so=document.getElementById('sort');if(so)so.onchange=function(){S.sort=so.value;render();};
   var kf=document.getElementById('ckf');if(kf)kf.onchange=function(){S.ckf=kf.value;render();};
   var ka=document.getElementById('ckall');if(ka)ka.onchange=function(){S.ckall=ka.checked;render();};
-  var kb=document.getElementById('ckback');if(kb)kb.onclick=function(){S.ck=null;window.scrollTo(0,0);render();};
-  Array.prototype.forEach.call(document.querySelectorAll('[data-ck]'),function(r){r.onclick=function(){S.ck=r.getAttribute('data-ck');S.q='';window.scrollTo(0,0);render();};});
 }
 function citySelect(){var m={};P().filter(spOnly).forEach(function(p){var c=cityOf(p);(m[c]=m[c]||{n:0,o:0});m[c].n++;m[c].o+=Math.max(0,p.bal);});var ks=Object.keys(m).sort(function(a,b){return a==='Not set'?1:b==='Not set'?-1:m[b].o-m[a].o;});
   return'<select id="cf"><option value="">All routes / cities</option>'+ks.map(function(c){return'<option value="'+esc(c)+'" '+(S.city===c?'selected':'')+'>'+esc(c)+' ('+m[c].n+')</option>';}).join('')+'</select>';}
@@ -166,32 +164,38 @@ function pdcCard(pdc){
 }
 /* Cash khata: live ledger of every Cash Account party (opening + DCCASH invoices - receipts), fed from the Cash Khata app / Zoho Books */
 function khataView(k,adm){
-  var parts=k.parties||[],h='';
-  if(S.ck){var p=null;parts.forEach(function(x){if(x.customer_id===S.ck)p=x;});if(p)return khataParty(p,k);S.ck=null;}
+  var parts=k.parties||[],h='',t=k.totals||{};
   var sps={};parts.forEach(function(p){sps[p.salesperson||'Unassigned']=1;});
-  var q=(S.q||'').toLowerCase(),list=parts.filter(function(p){return(!S.ckf||(p.salesperson||'Unassigned')===S.ckf)&&(!q||p.name.toLowerCase().indexOf(q)>=0)&&(S.ckall||p.outstanding!==0);});
-  var tot=list.reduce(function(s,p){return s+Math.max(0,p.outstanding);},0),adv=list.reduce(function(s,p){return s+Math.min(0,p.outstanding);},0);
-  var t=k.totals||{};
+  var q=(S.q||'').toLowerCase();
+  var list=parts.filter(function(p){return(!S.ckf||(p.salesperson||'Unassigned')===S.ckf)&&(!q||p.name.toLowerCase().indexOf(q)>=0)&&(S.ckall||p.outstanding!==0||(p.lines||[]).length>0);});
+  var tot=list.reduce(function(s,p){return s+Math.max(0,p.outstanding);},0);
   h+='<div class="grid"><div class="card kpi"><div class="l">Cash outstanding</div><div class="v">'+lk(t.outstanding||0)+'</div><div class="l">'+(t.with_balance||0)+' of '+(t.parties||0)+' parties</div></div>'+
      '<div class="card kpi"><div class="l">Cash sales since '+esc(dd(k.start_date||''))+'</div><div class="v">'+lk(t.sales_since_start||0)+'</div><div class="l">DCCASH invoices</div></div>'+
-     '<div class="card kpi grn"><div class="l">Received since start</div><div class="v">'+lk(t.received_since_start||0)+'</div><div class="l">cash + UPI</div></div>'+
+     '<div class="card kpi grn"><div class="l">Cash received since start</div><div class="v">'+lk(t.received_since_start||0)+'</div><div class="l">cash + UPI</div></div>'+
      '<div class="card kpi'+((t.manual_lines||0)>0?' red':'')+'"><div class="l">Manual lines to fix</div><div class="v">'+(t.manual_lines||0)+'</div><div class="l">typed without invoice / payment</div></div></div>';
   if(adm&&k.by_salesperson){var bs=Object.keys(k.by_salesperson).sort(function(a,b){return k.by_salesperson[b]-k.by_salesperson[a];});
     h+='<div class="card"><h3>Cash outstanding by salesperson</h3><div class="leg">'+bs.map(function(n){return'<span><b>'+esc(n)+'</b>: '+inr(k.by_salesperson[n])+'</span>';}).join('')+'</div></div>';}
-  h+='<div class="card"><div class="row"><input class="s" id="q" placeholder="Search party" value="'+esc(S.q||'')+'">'+(adm?'<select id="ckf"><option value="">All salespeople</option>'+Object.keys(sps).sort().map(function(n){return'<option '+(S.ckf===n?'selected':'')+'>'+esc(n)+'</option>';}).join('')+'</select>':'')+'<label class="sub"><input type="checkbox" id="ckall" '+(S.ckall?'checked':'')+'> show cleared</label></div>'+
-     '<div class="sub">'+list.length+' parties &middot; outstanding '+inr(tot)+(adv<0?' &middot; advances held '+inr(-adv):'')+' &middot; updated '+esc(k.generated_at?new Date(k.generated_at).toLocaleString('en-IN'):'')+'</div></div>';
-  h+='<div class="card"><div class="wrap"><table><tr><th>Party</th>'+(adm?'<th>Salesperson</th>':'')+'<th class="r">Opening</th><th class="r">Cash sales</th><th class="r">Received</th><th class="r">Outstanding</th><th>Oldest due</th><th>Last sale</th><th>Last receipt</th></tr>'+
-     list.map(function(p){return'<tr class="click" data-ck="'+esc(p.customer_id)+'"><td class="name">'+esc(p.name)+'</td>'+(adm?'<td>'+esc(p.salesperson||'')+'</td>':'')+'<td class="r">'+inr(p.opening)+'</td><td class="r">'+inr(p.total_sales)+'</td><td class="r">'+inr(p.total_received)+'</td><td class="r"><b'+(p.outstanding<0?' style="color:var(--grn)"':'')+'>'+inr(p.outstanding)+'</b></td><td>'+(p.outstanding>0?ageBadge(p.oldest_due_days):'<span class="sub">-</span>')+'</td><td class="sub">'+dd(p.last_sale||'')+'</td><td class="sub">'+dd(p.last_payment||'')+'</td></tr>';}).join('')+
-     '</table></div>'+(list.length?'':'<div class="sub">No cash parties match.</div>')+'</div>';
+  h+='<div class="card"><div class="row"><input class="s" id="q" placeholder="Search party" value="'+esc(S.q||'')+'">'+(adm?'<select id="ckf"><option value="">All salespeople</option>'+Object.keys(sps).sort().map(function(n){return'<option '+(S.ckf===n?'selected':'')+'>'+esc(n)+'</option>';}).join('')+'</select>':'')+'<label class="sub"><input type="checkbox" id="ckall" '+(S.ckall?'checked':'')+'> show cleared parties</label></div>'+
+     '<div class="sub">'+list.length+' parties &middot; outstanding '+inr(tot)+' &middot; updated '+esc(k.generated_at?new Date(k.generated_at).toLocaleString('en-IN'):'')+'</div></div>';
+  /* 1. cash payments received */
+  var pays=[];list.forEach(function(p){(p.lines||[]).forEach(function(l){if(l.type.indexOf('Receipt')===0)pays.push({p:p,l:l});});});
+  pays.sort(function(a,b){return a.l.date<b.l.date?1:a.l.date>b.l.date?-1:0;});
+  var mon=String(S.d.meta.month||'').slice(0,7),pm=0,pt=0;pays.forEach(function(x){pt+=x.l.credit;if((x.l.date||'').slice(0,7)===mon)pm+=x.l.credit;});
+  h+='<div class="card"><h3>Cash payments received - '+inr(pt)+' <span class="sub">(this month '+inr(pm)+')</span></h3><div class="wrap"><table><tr><th>Date</th><th>Party</th><th>Mode</th><th>Ref / collected by</th>'+(adm?'<th>Salesperson</th>':'')+'<th class="r">Amount</th></tr>'+
+     pays.map(function(x){return'<tr'+(x.l.manual?' style="background:#fff6e5"':'')+'><td class="sub">'+dd(x.l.date||'')+'</td><td class="name">'+esc(x.p.name)+'</td><td>'+esc(x.l.mode||'')+'</td><td class="sub">'+esc(x.l.ref||'')+(x.l.note?' &middot; '+esc(x.l.note):'')+(x.l.manual?' <b style="color:var(--org)">manual</b>':'')+'</td>'+(adm?'<td>'+esc(x.p.salesperson||'')+'</td>':'')+'<td class="r"><b>'+inr(x.l.credit)+'</b></td></tr>';}).join('')+
+     '</table></div>'+(pays.length?'':'<div class="sub">No cash payments since '+esc(dd(k.start_date||''))+'.</div>')+'</div>';
+  /* 2. party ledgers */
+  h+='<h3 class="sub" style="margin:14px 4px 6px;text-transform:uppercase;letter-spacing:.3px">Party ledgers</h3>';
+  list.forEach(function(p){
+    h+='<div class="card" id="ck-'+esc(p.customer_id)+'"><div class="row" style="justify-content:space-between;align-items:center"><div><div class="name" style="font-size:16px">'+esc(p.name)+'</div><div class="sub">'+esc(p.salesperson||'')+(p.open_invoices?' &middot; '+p.open_invoices+' unpaid invoice(s)':'')+(p.outstanding>0?' &middot; oldest due '+(p.oldest_due_days||0)+' days':'')+'</div></div>'+
+       '<div style="text-align:right"><div class="sub">Outstanding</div><div style="font-size:19px;font-weight:800;color:'+(p.outstanding>0?'var(--red)':'var(--grn)')+'">'+inr(p.outstanding)+'</div></div></div>'+
+       '<div class="leg" style="margin:6px 0 8px"><span>Opening: <b>'+inr(p.opening)+'</b></span><span>Cash sales: <b>'+inr(p.total_sales)+'</b></span><span>Received: <b>'+inr(p.total_received)+'</b></span><span>Last sale: <b>'+(dd(p.last_sale||'')||'-')+'</b></span><span>Last receipt: <b>'+(dd(p.last_payment||'')||'-')+'</b></span></div>'+
+       '<div class="wrap"><table><tr><th>Date</th><th>Particulars</th><th>Ref</th><th class="r">Debit</th><th class="r">Credit</th><th class="r">Balance</th></tr>'+
+       (p.lines||[]).map(function(l){return'<tr'+(l.manual?' style="background:#fff6e5"':'')+'><td class="sub">'+dd(l.date||'')+'</td><td>'+esc(l.type)+(l.mode?' <span class="sub">('+esc(l.mode)+')</span>':'')+(l.note?'<div class="sub">'+esc(l.note)+'</div>':'')+'</td><td class="sub">'+esc(l.ref||'')+'</td><td class="r">'+(l.debit?inr(l.debit):'')+'</td><td class="r">'+(l.credit?inr(l.credit):'')+'</td><td class="r"><b>'+inr(l.balance)+'</b></td></tr>';}).join('')+
+       '<tr class="grp"><td colspan="3"><b>Closing balance</b></td><td class="r">'+inr(p.total_sales+p.opening)+'</td><td class="r">'+inr(p.total_received+((p.lines||[]).reduce(function(s,l){return s+(l.type==='Credit Note'?l.credit:0);},0)))+'</td><td class="r"><b>'+inr(p.outstanding)+'</b></td></tr></table></div></div>';
+  });
+  if(!list.length)h+='<div class="card sub">No cash parties match.</div>';
   h+=pdcCard(S.d.pdc||[]);
-  return h;
-}
-function khataParty(p,k){
-  var h='<div class="card"><div class="row"><button class="btn" id="ckback">&larr; Back</button><div><div class="name" style="font-size:17px">'+esc(p.name)+'</div><div class="sub">'+esc(p.salesperson||'')+' &middot; cash khata since '+esc(dd(k.start_date||''))+'</div></div></div>'+
-     '<div class="grid" style="margin-top:10px"><div class="card kpi'+(p.outstanding>0?' red':' grn')+'"><div class="l">Outstanding</div><div class="v">'+inr(p.outstanding)+'</div><div class="l">'+(p.outstanding>0?'oldest due '+(p.oldest_due_days||0)+' days':'clear')+'</div></div><div class="card kpi"><div class="l">Opening</div><div class="v">'+inr(p.opening)+'</div></div><div class="card kpi"><div class="l">Cash sales</div><div class="v">'+inr(p.total_sales)+'</div><div class="l">'+(p.open_invoices||0)+' unpaid invoice(s)</div></div><div class="card kpi grn"><div class="l">Received</div><div class="v">'+inr(p.total_received)+'</div><div class="l">last '+esc(dd(p.last_payment||'')||'-')+'</div></div></div></div>';
-  h+='<div class="card"><h3>Ledger</h3><div class="wrap"><table><tr><th>Date</th><th>Particulars</th><th>Ref</th><th class="r">Debit</th><th class="r">Credit</th><th class="r">Balance</th></tr>'+
-     (p.lines||[]).map(function(l){return'<tr'+(l.manual?' style="background:#fff6e5"':'')+'><td class="sub">'+dd(l.date||'')+'</td><td>'+esc(l.type)+(l.mode?' <span class="sub">('+esc(l.mode)+')</span>':'')+(l.note?'<div class="sub">'+esc(l.note)+'</div>':'')+'</td><td class="sub">'+esc(l.ref||'')+'</td><td class="r">'+(l.debit?inr(l.debit):'')+'</td><td class="r">'+(l.credit?inr(l.credit):'')+'</td><td class="r"><b>'+inr(l.balance)+'</b></td></tr>';}).join('')+
-     '</table></div></div>';
   return h;
 }
 /* ------------------------------------------------------------- STATEMENT */
