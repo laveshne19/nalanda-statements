@@ -211,7 +211,7 @@ function khataLive(pass){
   if(!(S.d.cash_khata&&S.d.cash_khata.parties)){try{var c=JSON.parse(localStorage.getItem(ck)||'null');if(c&&c.parties)S.d.cash_khata=c;}catch(e){}}
   fetch(KHATA_URL+'?k='+encodeURIComponent(pass)+'&t='+Date.now(),{cache:'no-store'}).then(function(r){
     if(r.status===403){S.kstat='Live cash khata is not switched on for this access code yet (add it in the Cash Khata server setup, ACCESS field).';return null;}
-    if(!r.ok)throw new Error('HTTP '+r.status);if((r.headers.get('content-type')||'').indexOf('json')<0)throw new Error('unexpected reply');return r.json();
+    if(!r.ok)throw new Error('HTTP '+r.status);if((r.headers.get('content-type')||'').indexOf('json')<0)return{empty:true,needs_setup:true};return r.json();
   }).then(function(k){
     if(!k)return;
     if(k.empty){S.kstat=k.needs_setup?'Cash Khata server setup is not complete. Open https://srv1693296.hstgr.cloud/khata/setup once, enter the Zoho Books keys and add this access code under ACCESS.':(k.last_error?'Cash Khata server cannot reach Zoho Books: '+k.last_error:'Cash Khata server is set up but has not synced with Zoho Books yet.');return;}
