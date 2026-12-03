@@ -41,6 +41,7 @@ async function boot(pass){
     loginView('Could not load data. Check internet and try again.');return;
   }
   var d=S.d; S.from='20250401'; S.to=String(d.meta.maxdate);
+  khataLive(pass);
   if(d.meta.role==='admin')S.tab='team';
   var qs=new URLSearchParams(location.search);if(qs.get('t'))S.tab=qs.get('t');if(qs.get('p')!==null&&byId(+qs.get('p')))S.pid=+qs.get('p');
   render();
@@ -59,12 +60,14 @@ function shell(inner){
   var tabs=[['home','Home'],['scheme','Incentive'],['parties','Parties'],['overdue','Overdue'],['sales','Sales'],['routes','Routes / Cities'],['inactive','Dealers'],['cash','Cash Khata']];
   if(!d.scheme)tabs=tabs.filter(function(t){return t[0]!=='scheme';});
   if(adm)tabs.unshift(['team','Team']);
-  APP.innerHTML='<header class="noprint"><div class="top"><div><h1>Nalanda Enterprises</h1><small>'+esc(d.meta.name)+' &middot; updated '+esc(d.meta.updated)+'</small></div><button class="rf" id="rf">Refresh</button></div><nav>'+tabs.map(function(t){return'<button data-t="'+t[0]+'" class="'+(S.tab===t[0]&&!S.pid?'on':'')+'">'+t[1]+'</button>';}).join('')+'</nav></header><main>'+inner+'</main>';
+  APP.innerHTML='<header class="noprint"><div class="top"><div><h1>Nalanda Enterprises</h1><small>'+esc(d.meta.name)+' &middot; updated '+esc(d.meta.updated)+'</small></div><button class="rf" id="rf">Refresh</button></div><nav>'+tabs.map(function(t){return'<button data-t="'+t[0]+'" class="'+(S.tab===t[0]&&!S.pid&&S.ck==null?'on':'')+'">'+t[1]+'</button>';}).join('')+'</nav></header><main>'+inner+'</main>';
   document.getElementById('rf').onclick=function(){location.reload();};
-  Array.prototype.forEach.call(document.querySelectorAll('nav button'),function(b){b.onclick=function(){S.tab=b.getAttribute('data-t');S.pid=null;window.scrollTo(0,0);render();};});
+  Array.prototype.forEach.call(document.querySelectorAll('nav button'),function(b){b.onclick=function(){S.tab=b.getAttribute('data-t');S.pid=null;S.ck=null;window.scrollTo(0,0);render();};});
+  Array.prototype.forEach.call(document.querySelectorAll('[data-ck]'),function(r){r.onclick=function(e){if(e.target.closest('a,button,input,select,label'))return;S.ck=r.getAttribute('data-ck');window.scrollTo(0,0);render();};});
   Array.prototype.forEach.call(document.querySelectorAll('[data-pid]'),function(r){r.onclick=function(e){if(e.target.closest('a,button'))return;S.pid=+r.getAttribute('data-pid');S.sq='';S.type='';S.from='20250401';S.to=String(S.d.meta.maxdate);window.scrollTo(0,0);render();};});
 }
 function render(){
+  if(S.ck!=null){var kp=khataParty(S.ck);if(kp){shell(khataPartyView(kp));bindKhataParty(kp);return;}S.ck=null;}
   if(S.pid!=null){shell(statementView(byId(S.pid)));bindStatement();return;}
   var v={home:homeView,team:teamView,parties:partiesView,overdue:overdueView,sales:salesView,inactive:inactiveView,routes:routesView,scheme:schemeView,cash:cashView}[S.tab]||homeView;
   shell(v());bindCommon();
@@ -151,12 +154,15 @@ function inactiveView(){
 /* ------------------------------------------------------------- CASH & CHEQUES */
 function cashView(){
   var d=S.d,adm=d.meta.role==='admin';
-  if(d.cash_khata&&d.cash_khata.parties)return khataView(d.cash_khata,adm);
+  if(S.kpass&&S.kstat!=='loading'&&Date.now()-(S.ktime||0)>180000)khataLive(S.kpass);
+  if(d.cash_khata&&d.cash_khata.parties)return khataBanner()+khataView(d.cash_khata,adm);
+  if(S.kstat==='loading')return'<div class="card">Loading live cash khata...</div>';
+  var h0=khataBanner();
   var cash=d.cash||[],pdc=(d.pdc||[]);
   var tc=cash.reduce(function(s,x){return s+x.balance;},0);
   var h='<div class="card"><h3>Cash receivables (Local Vendor sheet) - '+inr(tc)+'</h3><div class="wrap"><table><tr><th>Party</th>'+(adm?'<th>Salesperson</th>':'')+'<th class="r">Billing</th><th class="r">Received</th><th class="r">Balance</th><th>Days</th></tr>'+cash.map(function(x){return'<tr class="o'+(x.days==null?0:ageCls(x.days))+'"><td class="name">'+esc(x.party)+'</td>'+(adm?'<td>'+esc(x.sp||'')+'</td>':'')+'<td class="r">'+inr(x.billing)+'</td><td class="r">'+inr(x.received)+'</td><td class="r"><b>'+inr(x.balance)+'</b></td><td>'+ageBadge(x.days)+'</td></tr>';}).join('')+'</table></div>'+(cash.length?'':'<div class="sub">No cash balances.</div>')+'</div>';
   h+=pdcCard(pdc);
-  return h;
+  return h0+h;
 }
 function pdcCard(pdc){
   var tp=pdc.reduce(function(s,x){return s+x.amt;},0);
@@ -187,7 +193,7 @@ function khataView(k,adm){
   /* 2. party ledgers */
   h+='<h3 class="sub" style="margin:14px 4px 6px;text-transform:uppercase;letter-spacing:.3px">Party ledgers</h3>';
   list.forEach(function(p){
-    h+='<div class="card" id="ck-'+esc(p.customer_id)+'"><div class="row" style="justify-content:space-between;align-items:center"><div><div class="name" style="font-size:16px">'+esc(p.name)+'</div><div class="sub">'+esc(p.salesperson||'')+(p.open_invoices?' &middot; '+p.open_invoices+' unpaid invoice(s)':'')+(p.outstanding>0?' &middot; oldest due '+(p.oldest_due_days||0)+' days':'')+'</div></div>'+
+    h+='<div class="card click" data-ck="'+esc(p.customer_id)+'" id="ck-'+esc(p.customer_id)+'"><div class="row" style="justify-content:space-between;align-items:center"><div><div class="name" style="font-size:16px">'+esc(p.name)+' <span class="sub" style="font-weight:400">&rsaquo; open statement</span></div><div class="sub">'+esc(p.salesperson||'')+(p.open_invoices?' &middot; '+p.open_invoices+' unpaid invoice(s)':'')+(p.outstanding>0?' &middot; oldest due '+(p.oldest_due_days||0)+' days':'')+'</div></div>'+
        '<div style="text-align:right"><div class="sub">Outstanding</div><div style="font-size:19px;font-weight:800;color:'+(p.outstanding>0?'var(--red)':'var(--grn)')+'">'+inr(p.outstanding)+'</div></div></div>'+
        '<div class="leg" style="margin:6px 0 8px"><span>Opening: <b>'+inr(p.opening)+'</b></span><span>Cash sales: <b>'+inr(p.total_sales)+'</b></span><span>Received: <b>'+inr(p.total_received)+'</b></span><span>Last sale: <b>'+(dd(p.last_sale||'')||'-')+'</b></span><span>Last receipt: <b>'+(dd(p.last_payment||'')||'-')+'</b></span></div>'+
        '<div class="wrap"><table><tr><th>Date</th><th>Particulars</th><th>Ref</th><th class="r">Debit</th><th class="r">Credit</th><th class="r">Balance</th></tr>'+
@@ -197,6 +203,82 @@ function khataView(k,adm){
   if(!list.length)h+='<div class="card sub">No cash parties match.</div>';
   h+=pdcCard(S.d.pdc||[]);
   return h;
+}
+/* ------------------------------------------------------------- CASH KHATA LIVE FEED (Cash Khata server, synced with Zoho Books every 15 min; the same access code opens it) */
+var KHATA_URL='https://srv1693296.hstgr.cloud/khata/api/khata';
+function khataLive(pass){
+  if(!pass)return;S.kpass=pass;S.kstat='loading';var ck='ne_ck_'+S.slug;
+  if(!(S.d.cash_khata&&S.d.cash_khata.parties)){try{var c=JSON.parse(localStorage.getItem(ck)||'null');if(c&&c.parties)S.d.cash_khata=c;}catch(e){}}
+  fetch(KHATA_URL+'?k='+encodeURIComponent(pass)+'&t='+Date.now(),{cache:'no-store'}).then(function(r){
+    if(r.status===403){S.kstat='Live cash khata is not switched on for this access code yet (add it in the Cash Khata server setup, ACCESS field).';return null;}
+    if(!r.ok)throw new Error('HTTP '+r.status);if((r.headers.get('content-type')||'').indexOf('json')<0)throw new Error('unexpected reply');return r.json();
+  }).then(function(k){
+    if(!k)return;
+    if(k.empty){S.kstat=k.needs_setup?'Cash Khata server setup is not complete. Open https://srv1693296.hstgr.cloud/khata/setup once, enter the Zoho Books keys and add this access code under ACCESS.':(k.last_error?'Cash Khata server cannot reach Zoho Books: '+k.last_error:'Cash Khata server is set up but has not synced with Zoho Books yet.');return;}
+    S.d.cash_khata=k;S.kstat='ok';S.ktime=Date.now();try{localStorage.setItem(ck,JSON.stringify(k));}catch(e){}
+  }).catch(function(e){S.kstat='Cash Khata server not reachable ('+(e&&e.message||'network')+'). Showing the last saved copy.';S.ktime=Date.now();})
+  .then(function(){if(S.tab==='cash'||S.ck!=null)render();});
+}
+function khataBanner(){
+  if(!S.kstat||S.kstat==='ok')return'';
+  if(S.kstat==='loading')return'<div class="card sub">Refreshing live cash khata...</div>';
+  return'<div class="card" style="border-left:4px solid var(--org)"><b>Cash khata live feed:</b> '+esc(S.kstat)+'</div>';
+}
+function khataParty(id){var k=S.d.cash_khata;if(!k||!k.parties)return null;for(var i=0;i<k.parties.length;i++)if(String(k.parties[i].customer_id)===String(id))return k.parties[i];return null;}
+function dayDiff(a,b){if(!a||!b)return null;return Math.round((new Date(b)-new Date(a))/864e5);}
+function khataPending(p){
+  var k=S.d.cash_khata,today=k.today||'',rows=[],sum=0;
+  (p.lines||[]).forEach(function(l){if(l.type==='Cash Sale'&&(l.balance_due||0)>0.5){rows.push({no:l.ref,dt:l.date,orig:l.debit,open:l.balance_due,age:dayDiff(l.date,today)});sum+=l.balance_due;}});
+  rows.sort(function(a,b){return(b.age||0)-(a.age||0);});
+  var rest=p.outstanding-sum;if(rest>0.5)rows.push({no:'Opening / older balance',dt:'',orig:rest,open:rest,age:null,older:true});
+  return rows;
+}
+function khataPartyView(p){
+  var d=S.d,adm=d.meta.role==='admin',k=d.cash_khata,lines=p.lines||[],pend=khataPending(p);
+  var dr=0,cr=0;lines.forEach(function(l){dr+=l.debit||0;cr+=l.credit||0;});
+  var h='<div class="noprint row"><button class="btn o" id="back">&larr; Back</button></div>';
+  h+='<div class="printhead"><h2 style="margin:0">Nalanda Enterprises</h2><div>Cash khata statement</div></div>';
+  h+='<div class="card"><div class="name" style="font-size:18px">'+esc(p.name)+'</div><div class="sub">Cash account'+(p.city?' &middot; '+esc(p.city):'')+(p.phone?' &middot; '+esc(p.phone):'')+(adm&&p.salesperson?' &middot; '+esc(p.salesperson):'')+'</div>'+
+     '<div class="grid" style="margin-top:8px"><div class="kpi"><div class="l">Outstanding</div><div class="v">'+inr(p.outstanding)+'</div></div><div class="kpi red"><div class="l">Oldest pending</div><div class="v">'+(p.outstanding>0.5?(p.oldest_due_days!=null&&p.open_invoices?p.oldest_due_days+' days':'opening'):'-')+'</div></div><div class="kpi"><div class="l">Cash sales since '+esc(dd(k.start_date||''))+'</div><div class="v">'+inr(p.total_sales)+'</div></div><div class="kpi"><div class="l">Last receipt</div><div class="v" style="font-size:16px">'+(p.last_payment?dd(p.last_payment):'-')+'</div></div></div>'+
+     '<div class="row noprint">'+(p.phone?'<a class="btn sm" href="tel:'+esc(p.phone)+'">Call</a>':'')+'<button class="btn sm w" id="wa">WhatsApp reminder</button><button class="btn sm" id="shr">Share PDF</button><button class="btn sm o" id="prn">Download PDF</button></div></div>';
+  if(p.outstanding>0.5){h+='<div class="card"><h3>Pending (oldest first)</h3><div class="wrap"><table><tr><th>Invoice</th><th>Bill date</th><th class="r">Bill amount</th><th class="r">Pending</th><th>Days since bill</th></tr>'+
+     pend.map(function(b){return'<tr class="o'+(b.older?3:ageCls(b.age||0))+'"><td>'+esc(b.no)+'</td><td>'+(b.dt?dd(b.dt):'')+'</td><td class="r">'+inr(b.orig)+'</td><td class="r"><b>'+inr(b.open)+'</b></td><td>'+(b.older?'<span class="badge a3">older</span>':ageBadge(b.age))+'</td></tr>';}).join('')+
+     '<tr><td colspan="3"><b>Total pending</b></td><td class="r"><b>'+inr(p.outstanding)+'</b></td><td></td></tr></table></div></div>';}
+  else if(p.outstanding<-0.5)h+='<div class="card"><b>Advance with us: '+inr(-p.outstanding)+'</b></div>';
+  h+='<div class="card"><h3>Cash ledger</h3><div class="sub">Opening balance as per khata '+inr(p.opening)+' &middot; '+lines.length+' entries &middot; live from Zoho Books, updated '+esc(k.generated_at?new Date(k.generated_at).toLocaleString('en-IN'):'')+'</div><div class="wrap"><table><tr><th>Date</th><th>Particulars</th><th>Ref</th><th class="r">Debit</th><th class="r">Credit</th><th class="r">Balance</th></tr>'+
+     lines.map(function(l){return'<tr'+(l.manual?' style="background:#fff6e5"':'')+'><td>'+dd(l.date||'')+'</td><td>'+esc(l.type)+(l.mode?' <span class="sub">('+esc(l.mode)+')</span>':'')+(l.note?'<div class="sub">'+esc(l.note)+'</div>':'')+'</td><td class="sub">'+esc(l.ref||'')+'</td><td class="r">'+(l.debit?inr(l.debit):'')+'</td><td class="r">'+(l.credit?inr(l.credit):'')+'</td><td class="r">'+inr(l.balance)+'</td></tr>';}).join('')+
+     '<tr><td colspan="3"><b>Closing balance</b></td><td class="r"><b>'+inr(dr)+'</b></td><td class="r"><b>'+inr(cr)+'</b></td><td class="r"><b>'+inr(p.outstanding)+'</b></td></tr></table></div><div class="sub">Debit = cash sale / opening, Credit = cash or UPI received / credit note. Positive balance = party owes Nalanda Enterprises.</div></div>';
+  return h;
+}
+function khataWaText(p){
+  var k=S.d.cash_khata,t='*Nalanda Enterprises* - Cash khata reminder\nParty: *'+p.name+'*\nBalance as on '+dd(k.today||'')+': *'+inr(p.outstanding)+'*\n';
+  var pend=khataPending(p).slice(0,12);
+  if(pend.length){t+='\nPending:\n';pend.forEach(function(b){t+='- '+b.no+(b.dt?' ('+dd(b.dt)+')':'')+': '+inr(b.open)+(b.age!=null?' - '+b.age+' days':'')+'\n';});}
+  return t+'\nKindly arrange the payment. Thank you.';
+}
+function khataPdf(p){
+  var k=S.d.cash_khata,doc=new PdfDoc(),lines=p.lines||[];doc.foot='Live from Zoho Books, '+(k.generated_at?new Date(k.generated_at).toLocaleString('en-IN'):'');
+  doc.text(doc.M,doc.y-16,'Nalanda Enterprises',16,1);doc.y-=20;doc.para('Cash khata statement - '+dd(k.today||''),9,0,0.35);
+  doc.y-=4;doc.para(p.name,13,1);doc.para('Cash account'+(p.city?'   '+p.city:'')+(p.phone?'   Phone: '+p.phone:''),9,0,0.35);
+  doc.para('Balance due (Rs.): '+pdfInr(p.outstanding)+'     Opening (Rs.): '+pdfInr(p.opening)+'     Cash sales (Rs.): '+pdfInr(p.total_sales)+'     Received (Rs.): '+pdfInr(p.total_received),9.5,1);doc.y-=4;
+  var pend=khataPending(p);
+  if(pend.length){doc.para('Pending (oldest first)',10,1);var rows=pend.map(function(b){return{c:[b.no,b.dt?dd(b.dt):'',pdfInr(b.orig),pdfInr(b.open),b.older?'older':(b.age!=null?b.age+' days':'')],bold:b.older?1:0};});
+    rows.push({c:['Total pending','','',pdfInr(p.outstanding),''],bold:1,bg:'0.92 0.96 0.94'});
+    doc.table([{h:'Invoice',w:150},{h:'Date',w:70},{h:'Bill amount',w:90,a:'r'},{h:'Pending (Rs.)',w:90,a:'r'},{h:'Days',w:80,a:'r'}],rows,8.5);}
+  var dr=0,cr=0;lines.forEach(function(l){dr+=l.debit||0;cr+=l.credit||0;});
+  doc.para('Cash ledger',10,1);
+  var lr=lines.map(function(l){return[dd(l.date||''),l.type+(l.mode?' ('+l.mode+')':'')+(l.note?' - '+l.note:''),l.ref||'',l.debit?pdfInr(l.debit):'',l.credit?pdfInr(l.credit):'',pdfInr(l.balance)];});
+  lr.push({c:['','Closing balance','',pdfInr(dr),pdfInr(cr),pdfInr(p.outstanding)],bold:1,bg:'0.92 0.96 0.94'});
+  doc.table([{h:'Date',w:48},{h:'Particulars',w:200},{h:'Ref',w:80},{h:'Debit',w:62,a:'r'},{h:'Credit',w:62,a:'r'},{h:'Balance',w:70,a:'r'}],lr,7.5);
+  doc.para('Debit = cash sale / opening, Credit = payment / credit note. Positive balance = amount due to Nalanda Enterprises.',7.5,0,0.4);
+  return doc.blob();
+}
+function bindKhataParty(p){
+  document.getElementById('back').onclick=function(){S.ck=null;S.tab='cash';render();};
+  document.getElementById('wa').onclick=function(){var ph=(p.phone||'').replace(/\D/g,'');if(ph.length===10)ph='91'+ph;window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(khataWaText(p)),'_blank');};
+  var pn='CashKhata_'+fname(p.name)+'_'+(S.d.cash_khata.today||'').replace(/-/g,'')+'.pdf';
+  document.getElementById('shr').onclick=function(){deliver(khataPdf(p),pn,'Cash khata - '+p.name);};
+  document.getElementById('prn').onclick=function(){dlBlob(khataPdf(p),pn);};
 }
 /* ------------------------------------------------------------- STATEMENT */
 function statementRows(p){
