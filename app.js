@@ -1,7 +1,7 @@
 /* Nalanda Enterprises - collection & statements app (static PWA). Data file is AES-GCM encrypted; the passcode never leaves the phone. */
 (function(){
 'use strict';
-var APP=document.getElementById('app'), S={retY:0,scp:'',d:null,tab:'home',pid:null,q:'',spf:'',minAge:0,from:'',to:'',type:'',sq:'',sort:'out',slug:'',city:''};
+var APP=document.getElementById('app'), S={retY:0,bf:'',tq:'',tsort:'',scp:'',d:null,tab:'home',pid:null,q:'',spf:'',minAge:0,from:'',to:'',type:'',sq:'',sort:'out',slug:'',city:''};
 var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function inr(n){n=Math.round(n||0);var neg=n<0;n=Math.abs(n);var s=String(n),l=s.slice(-3),r=s.slice(0,-3);if(r)l=r.replace(/\B(?=(\d{2})+(?!\d))/g,',')+','+l;return(neg?'-':'')+'\u20B9'+l;}
@@ -83,6 +83,9 @@ function bindCommon(){
   var so=document.getElementById('sort');if(so)so.onchange=function(){S.sort=so.value;render();};
   var kf=document.getElementById('ckf');if(kf)kf.onchange=function(){S.ckf=kf.value;render();};
   var ka=document.getElementById('ckall');if(ka)ka.onchange=function(){S.ckall=ka.checked;render();};
+  var bf=document.getElementById('bf');if(bf)bf.onchange=function(){S.bf=bf.value;render();};
+  var tq=document.getElementById('tq');if(tq)tq.oninput=function(){S.tq=tq.value;var pos=tq.selectionStart;render();var n=document.getElementById('tq');n.focus();n.setSelectionRange(pos,pos);};
+  var ts=document.getElementById('tsort');if(ts)ts.onchange=function(){S.tsort=ts.value;render();};
 }
 function citySelect(){var m={};P().filter(spOnly).forEach(function(p){var c=cityOf(p);(m[c]=m[c]||{n:0,o:0});m[c].n++;m[c].o+=Math.max(0,p.bal);});var ks=Object.keys(m).sort(function(a,b){return a==='Not set'?1:b==='Not set'?-1:m[b].o-m[a].o;});
   return'<select id="cf"><option value="">All routes / cities</option>'+ks.map(function(c){return'<option value="'+esc(c)+'" '+(S.city===c?'selected':'')+'>'+esc(c)+' ('+m[c].n+')</option>';}).join('')+'</select>';}
@@ -109,9 +112,10 @@ function homeView(){
   return h;
 }
 /* ------------------------------------------------------------- TEAM (admin) */
+function spsList(){var q=(S.tq||'').toLowerCase();var l=(S.d.sps||[]).filter(function(x){return!q||x.name.toLowerCase().indexOf(q)>=0;});var k={out:function(a,b){return b.out-a.out;},pct:function(a,b){return(b.ctarget?b.coll/b.ctarget:0)-(a.ctarget?a.coll/a.ctarget:0);},sales:function(a,b){return b.sales-a.sales;}}[S.tsort]||function(a,b){return a.name.localeCompare(b.name);};return l.sort(k);}
 function teamView(){
-  var h='<div class="card"><h3>Salespeople - collection &amp; sales this month</h3><div class="wrap"><table><tr><th>Salesperson</th><th class="r">Outstanding</th><th class="r">Over 30d</th><th class="r">Collected</th><th class="r">Target</th><th class="r">%</th><th class="r">Sales</th><th class="r">Inactive</th></tr>';
-  (S.d.sps||[]).forEach(function(x){var pc=x.ctarget?100*x.coll/x.ctarget:0;h+='<tr class="click" onclick="window.__sp(\''+esc(x.name).replace(/'/g,"\\'")+'\')"><td class="name">'+esc(x.name)+'</td><td class="r">'+lk(x.out)+'</td><td class="r">'+lk(x.o30)+'</td><td class="r">'+lk(x.coll)+'</td><td class="r">'+lk(x.ctarget)+'</td><td class="r"><span class="badge '+(pc>=80?'a0':pc>=40?'a1':'a2')+'">'+pc.toFixed(0)+'%</span></td><td class="r">'+lk(x.sales)+'</td><td class="r">'+x.inactive+'</td></tr>';});
+  var h='<div class="card"><h3>Salespeople - collection &amp; sales this month</h3><div class="row noprint"><input class="s" id="tq" placeholder="Search salesperson" value="'+esc(S.tq||'')+'"><select id="tsort"><option value="" '+(!S.tsort?'selected':'')+'>Sort: name</option><option value="out" '+(S.tsort==='out'?'selected':'')+'>Sort: outstanding</option><option value="pct" '+(S.tsort==='pct'?'selected':'')+'>Sort: collection %</option><option value="sales" '+(S.tsort==='sales'?'selected':'')+'>Sort: sales</option></select></div><div class="wrap"><table><tr><th>Salesperson</th><th class="r">Outstanding</th><th class="r">Over 30d</th><th class="r">Collected</th><th class="r">Target</th><th class="r">%</th><th class="r">Sales</th><th class="r">Inactive</th></tr>';
+  spsList().forEach(function(x){var pc=x.ctarget?100*x.coll/x.ctarget:0;h+='<tr class="click" onclick="window.__sp(\''+esc(x.name).replace(/'/g,"\\'")+'\')"><td class="name">'+esc(x.name)+'</td><td class="r">'+lk(x.out)+'</td><td class="r">'+lk(x.o30)+'</td><td class="r">'+lk(x.coll)+'</td><td class="r">'+lk(x.ctarget)+'</td><td class="r"><span class="badge '+(pc>=80?'a0':pc>=40?'a1':'a2')+'">'+pc.toFixed(0)+'%</span></td><td class="r">'+lk(x.sales)+'</td><td class="r">'+x.inactive+'</td></tr>';});
   h+='</table></div><div class="sub">Shared parties are counted under every salesperson they are mapped to.</div></div>';
   h+='<div class="card tips"><h3>Summary</h3>'+(S.d.tips||[]).map(function(t){return'<p>'+esc(t)+'</p>';}).join('')+'</div>';
   return h+homeView();
@@ -119,11 +123,11 @@ function teamView(){
 window.__sp=function(n){S.spf=n;S.tab='home';render();};
 /* ------------------------------------------------------------- PARTIES */
 function partiesView(){
-  var q=S.q.toLowerCase(),list=P().filter(spOK).filter(function(p){return!q||p.n.toLowerCase().indexOf(q)>=0||(p.city||'').toLowerCase().indexOf(q)>=0;});
+  var q=S.q.toLowerCase(),list=P().filter(spOK).filter(function(p){return(S.bf==='pos'?p.bal>0.5:S.bf==='neg'?p.bal<-0.5:S.bf==='zero'?Math.abs(p.bal)<=0.5:true)&&(!q||p.n.toLowerCase().indexOf(q)>=0||(p.city||'').toLowerCase().indexOf(q)>=0);});
   var f={out:function(a,b){return b.bal-a.bal;},age:function(a,b){return(b.age||0)-(a.age||0);},name:function(a,b){return a.n.localeCompare(b.n);},sale:function(a,b){return(b.ms[b.ms.length-1])-(a.ms[a.ms.length-1]);},city:function(a,b){var x=cityOf(a),y=cityOf(b);if(x!==y)return x==='Not set'?1:y==='Not set'?-1:x.localeCompare(y);return b.bal-a.bal;}};
   list.sort(f[S.sort]||f.out);
   var tot=list.reduce(function(s,p){return s+Math.max(0,p.bal);},0);
-  var h='<div class="card"><div class="row"><input class="s" id="q" placeholder="Search party / city" value="'+esc(S.q)+'">'+spSelect()+'<select id="sort"><option value="out" '+(S.sort==='out'?'selected':'')+'>Sort: outstanding</option><option value="age" '+(S.sort==='age'?'selected':'')+'>Sort: oldest due</option><option value="name" '+(S.sort==='name'?'selected':'')+'>Sort: name</option><option value="sale" '+(S.sort==='sale'?'selected':'')+'>Sort: sales this month</option><option value="city" '+(S.sort==='city'?'selected':'')+'>Sort: route / city wise</option></select><button class="btn sm o" id="pdfl">PDF of this list</button></div><div class="sub">'+list.length+' parties &middot; total receivable '+inr(tot)+'</div></div>';
+  var h='<div class="card"><div class="row"><input class="s" id="q" placeholder="Search party / city" value="'+esc(S.q)+'">'+spSelect()+'<select id="bf"><option value="" '+(!S.bf?'selected':'')+'>All balances</option><option value="pos" '+(S.bf==='pos'?'selected':'')+'>Outstanding</option><option value="zero" '+(S.bf==='zero'?'selected':'')+'>Cleared</option><option value="neg" '+(S.bf==='neg'?'selected':'')+'>Advance</option></select><select id="sort"><option value="out" '+(S.sort==='out'?'selected':'')+'>Sort: outstanding</option><option value="age" '+(S.sort==='age'?'selected':'')+'>Sort: oldest due</option><option value="name" '+(S.sort==='name'?'selected':'')+'>Sort: name</option><option value="sale" '+(S.sort==='sale'?'selected':'')+'>Sort: sales this month</option><option value="city" '+(S.sort==='city'?'selected':'')+'>Sort: route / city wise</option></select><button class="btn sm o" id="pdfl">PDF of this list</button></div><div class="sub">'+list.length+' parties &middot; total receivable '+inr(tot)+'</div></div>';
   h+='<div class="card"><div class="wrap"><table><tr><th>Party</th><th class="r">Outstanding</th><th>Oldest due</th><th class="r">Last bill</th></tr>'+list.slice(0,3000).map(function(p,i,arr){var gh='';if(S.sort==='city'&&(i===0||cityOf(arr[i-1])!==cityOf(p))){var cc=cityOf(p),cs=list.filter(function(x){return cityOf(x)===cc;});gh='<tr class="grp"><td colspan="4"><b>'+esc(cc)+'</b> &middot; '+cs.length+' parties &middot; '+inr(cs.reduce(function(s,x){return s+Math.max(0,x.bal);},0))+'</td></tr>';}return gh+'<tr class="click" data-pid="'+p.id+'"><td><div class="name">'+esc(p.n)+'</div><div class="sub">'+esc(p.city||'')+(S.d.meta.role==='admin'?' &middot; '+esc(p.sp.join(', ')):'')+'</div></td><td class="r"><b>'+inr(p.bal)+'</b></td><td>'+(p.bal>0.5?ageBadge(p.age):'<span class="pill">clear</span>')+'</td><td class="r sub">'+(p.ls?dd(p.ls):'-')+'</td></tr>';}).join('')+'</table></div></div>';
   return h;
 }
