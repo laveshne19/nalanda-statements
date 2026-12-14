@@ -1,7 +1,7 @@
 /* Nalanda Enterprises - collection & statements app (static PWA). Data file is AES-GCM encrypted; the passcode never leaves the phone. */
 (function(){
 'use strict';
-var APP=document.getElementById('app'), S={scp:'',d:null,tab:'home',pid:null,q:'',spf:'',minAge:0,from:'',to:'',type:'',sq:'',sort:'out',slug:'',city:''};
+var APP=document.getElementById('app'), S={retY:0,scp:'',d:null,tab:'home',pid:null,q:'',spf:'',minAge:0,from:'',to:'',type:'',sq:'',sort:'out',slug:'',city:''};
 var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function inr(n){n=Math.round(n||0);var neg=n<0;n=Math.abs(n);var s=String(n),l=s.slice(-3),r=s.slice(0,-3);if(r)l=r.replace(/\B(?=(\d{2})+(?!\d))/g,',')+','+l;return(neg?'-':'')+'\u20B9'+l;}
@@ -40,13 +40,14 @@ async function boot(pass){
     if(e&&e.name==='OperationError'){localStorage.removeItem(k);loginView('Wrong access code.');return;}
     loginView('Could not load data. Check internet and try again.');return;
   }
-  var d=S.d; S.from='20250401'; S.to=String(d.meta.maxdate);
+  var d=S.d; S.from=masterFrom(); S.to=String(d.meta.maxdate);
   khataLive(pass);
   if(d.meta.role==='admin')S.tab='team';
   var qs=new URLSearchParams(location.search);if(qs.get('t'))S.tab=qs.get('t');if(qs.get('p')!==null&&byId(+qs.get('p')))S.pid=+qs.get('p');
   render();
 }
 /* ------------------------------------------------------------- helpers over data */
+function masterFrom(){var m=S.d&&S.d.meta&&S.d.meta.master_from;return m?String(m).replace(/-/g,''):'20250401';}
 function P(){return S.d.parties;}
 function byId(id){var m=S.idm;if(!m||m.__n!==S.d.parties.length){m={__n:S.d.parties.length};S.d.parties.forEach(function(p){m[p.id]=p;});S.idm=m;}return m[id];}
 function openBills(){var out=[];P().forEach(function(p){p.bills.forEach(function(b){out.push({p:p,no:b[0],dt:b[1],orig:b[2],open:b[3],age:b[4]});});if(p.older>0)out.push({p:p,no:'Opening / older balance',dt:'',orig:p.older,open:p.older,age:null,older:true});});return out;}
@@ -60,11 +61,11 @@ function shell(inner){
   var tabs=[['home','Home'],['scheme','Incentive'],['parties','Parties'],['overdue','Overdue'],['sales','Sales'],['routes','Routes / Cities'],['inactive','Dealers'],['cash','Cash Khata']];
   if(!d.scheme)tabs=tabs.filter(function(t){return t[0]!=='scheme';});
   if(adm)tabs.unshift(['team','Team']);
-  APP.innerHTML='<header class="noprint"><div class="top"><div><h1>Nalanda Enterprises</h1><small>'+esc(d.meta.name)+' &middot; updated '+esc(d.meta.updated)+'</small></div><button class="rf" id="rf">Refresh</button></div><nav>'+tabs.map(function(t){return'<button data-t="'+t[0]+'" class="'+(S.tab===t[0]&&!S.pid&&S.ck==null?'on':'')+'">'+t[1]+'</button>';}).join('')+'</nav></header><main>'+inner+'</main>';
+  APP.innerHTML='<header class="noprint"><div class="top"><div><h1>Nalanda Enterprises</h1><small>'+esc(d.meta.name)+' &middot; updated '+esc(d.meta.updated)+(d.meta.master_from?' &middot; statements from '+esc(d.meta.master_from):'')+'</small></div><button class="rf" onclick="window.print()">Print</button><button class="rf" id="rf">Refresh</button></div><nav>'+tabs.map(function(t){return'<button data-t="'+t[0]+'" class="'+(S.tab===t[0]&&!S.pid&&S.ck==null?'on':'')+'">'+t[1]+'</button>';}).join('')+'</nav></header><main>'+inner+'</main>';
   document.getElementById('rf').onclick=function(){location.reload();};
   Array.prototype.forEach.call(document.querySelectorAll('nav button'),function(b){b.onclick=function(){S.tab=b.getAttribute('data-t');S.pid=null;S.ck=null;window.scrollTo(0,0);render();};});
-  Array.prototype.forEach.call(document.querySelectorAll('[data-ck]'),function(r){r.onclick=function(e){if(e.target.closest('a,button,input,select,label'))return;S.ck=r.getAttribute('data-ck');window.scrollTo(0,0);render();};});
-  Array.prototype.forEach.call(document.querySelectorAll('[data-pid]'),function(r){r.onclick=function(e){if(e.target.closest('a,button'))return;S.pid=+r.getAttribute('data-pid');S.sq='';S.type='';S.from='20250401';S.to=String(S.d.meta.maxdate);window.scrollTo(0,0);render();};});
+  Array.prototype.forEach.call(document.querySelectorAll('[data-ck]'),function(r){r.onclick=function(e){if(e.target.closest('a,button,input,select,label'))return;S.retY=window.scrollY;S.ck=r.getAttribute('data-ck');window.scrollTo(0,0);render();};});
+  Array.prototype.forEach.call(document.querySelectorAll('[data-pid]'),function(r){r.onclick=function(e){if(e.target.closest('a,button'))return;S.retY=window.scrollY;S.pid=+r.getAttribute('data-pid');S.sq='';S.type='';S.from=masterFrom();S.to=String(S.d.meta.maxdate);window.scrollTo(0,0);render();};});
 }
 function render(){
   if(S.ck!=null){var kp=khataParty(S.ck);if(kp){shell(khataPartyView(kp));bindKhataParty(kp);return;}S.ck=null;}
@@ -240,7 +241,7 @@ function khataPartyView(p){
   h+='<div class="printhead"><h2 style="margin:0">Nalanda Enterprises</h2><div>Cash khata statement</div></div>';
   h+='<div class="card"><div class="name" style="font-size:18px">'+esc(p.name)+'</div><div class="sub">Cash account'+(p.city?' &middot; '+esc(p.city):'')+(p.phone?' &middot; '+esc(p.phone):'')+(adm&&p.salesperson?' &middot; '+esc(p.salesperson):'')+'</div>'+
      '<div class="grid" style="margin-top:8px"><div class="kpi"><div class="l">Outstanding</div><div class="v">'+inr(p.outstanding)+'</div></div><div class="kpi red"><div class="l">Oldest pending</div><div class="v">'+(p.outstanding>0.5?(p.oldest_due_days!=null&&p.open_invoices?p.oldest_due_days+' days':'opening'):'-')+'</div></div><div class="kpi"><div class="l">Cash sales since '+esc(dd(k.start_date||''))+'</div><div class="v">'+inr(p.total_sales)+'</div></div><div class="kpi"><div class="l">Last receipt</div><div class="v" style="font-size:16px">'+(p.last_payment?dd(p.last_payment):'-')+'</div></div></div>'+
-     '<div class="row noprint">'+(p.phone?'<a class="btn sm" href="tel:'+esc(p.phone)+'">Call</a>':'')+'<button class="btn sm w" id="wa">WhatsApp reminder</button><button class="btn sm" id="shr">Share PDF</button><button class="btn sm o" id="prn">Download PDF</button></div></div>';
+     '<div class="row noprint">'+(p.phone?'<a class="btn sm" href="tel:'+esc(p.phone)+'">Call</a>':'')+'<button class="btn sm w" id="wa">WhatsApp reminder</button><button class="btn sm" id="shr">Share PDF</button><button class="btn sm o" id="prn">Download PDF</button><button class="btn sm" onclick="window.print()">Print</button></div></div>';
   if(p.outstanding>0.5){h+='<div class="card"><h3>Pending (oldest first)</h3><div class="wrap"><table><tr><th>Invoice</th><th>Bill date</th><th class="r">Bill amount</th><th class="r">Pending</th><th>Days since bill</th></tr>'+
      pend.map(function(b){return'<tr class="o'+(b.older?3:ageCls(b.age||0))+'"><td>'+esc(b.no)+'</td><td>'+(b.dt?dd(b.dt):'')+'</td><td class="r">'+inr(b.orig)+'</td><td class="r"><b>'+inr(b.open)+'</b></td><td>'+(b.older?'<span class="badge a3">older</span>':ageBadge(b.age))+'</td></tr>';}).join('')+
      '<tr><td colspan="3"><b>Total pending</b></td><td class="r"><b>'+inr(p.outstanding)+'</b></td><td></td></tr></table></div></div>';}
@@ -274,7 +275,7 @@ function khataPdf(p){
   return doc.blob();
 }
 function bindKhataParty(p){
-  document.getElementById('back').onclick=function(){S.ck=null;S.tab='cash';render();};
+  document.getElementById('back').onclick=function(){S.ck=null;S.tab='cash';render();window.scrollTo(0,S.retY||0);};
   document.getElementById('wa').onclick=function(){var ph=(p.phone||'').replace(/\D/g,'');if(ph.length===10)ph='91'+ph;window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(khataWaText(p)),'_blank');};
   var pn='CashKhata_'+fname(p.name)+'_'+(S.d.cash_khata.today||'').replace(/-/g,'')+'.pdf';
   document.getElementById('shr').onclick=function(){deliver(khataPdf(p),pn,'Cash khata - '+p.name);};
@@ -295,7 +296,7 @@ function statementView(p){
   h+='<div class="printhead"><h2 style="margin:0">Nalanda Enterprises</h2><div>Statement of account</div></div>';
   h+='<div class="card"><div class="name" style="font-size:18px">'+esc(p.n)+'</div><div class="sub">'+esc(p.city||'')+(p.ph?' &middot; '+esc(p.ph):'')+(d.meta.role==='admin'?' &middot; '+esc(p.sp.join(', ')):'')+'</div>'+
      '<div class="grid" style="margin-top:8px"><div class="kpi"><div class="l">Outstanding</div><div class="v">'+inr(p.bal)+'</div></div><div class="kpi red"><div class="l">Oldest pending</div><div class="v">'+(p.bal>0.5&&p.age!=null?p.age+' days':(p.older>0?'older':'-'))+'</div></div><div class="kpi"><div class="l">Pending over 30 days</div><div class="v">'+inr(over(p,30))+'</div></div><div class="kpi"><div class="l">Last payment</div><div class="v" style="font-size:16px">'+(p.lr?dd(p.lr)+'<br><span class="sub">'+inr(p.lra)+'</span>':'-')+'</div></div></div>'+
-     '<div class="row noprint">'+(p.ph?'<a class="btn sm" href="tel:'+esc(p.ph)+'">Call</a>':'')+'<button class="btn sm w" id="wa">WhatsApp reminder</button><button class="btn sm" id="shr">Share PDF</button><button class="btn sm o" id="prn">Download PDF</button></div></div>';
+     '<div class="row noprint">'+(p.ph?'<a class="btn sm" href="tel:'+esc(p.ph)+'">Call</a>':'')+'<button class="btn sm w" id="wa">WhatsApp reminder</button><button class="btn sm" id="shr">Share PDF</button><button class="btn sm o" id="prn">Download PDF</button><button class="btn sm" onclick="window.print()">Print</button></div></div>';
   if(p.bal>0.5){h+='<div class="card"><h3>Pending invoices (oldest first)</h3><div class="wrap"><table><tr><th>Invoice</th><th>Bill date</th><th class="r">Bill amount</th><th class="r">Pending</th><th>Days since bill</th><th>Overdue (after 30-day credit)</th></tr>'+
      ob.map(function(b){return'<tr class="o'+ageCls(b[4])+'"><td>'+esc(b[0])+'</td><td>'+dd(b[1])+'</td><td class="r">'+inr(b[2])+'</td><td class="r"><b>'+inr(b[3])+'</b></td><td>'+ageBadge(b[4])+'</td><td>'+(b[4]>30?'<span class="badge a2">'+(b[4]-30)+' days</span>':'<span class="sub">not yet due</span>')+'</td></tr>';}).join('')+
      (p.older>0?'<tr class="o3"><td colspan="3">Opening / older balance (bills before the history window)</td><td class="r"><b>'+inr(p.older)+'</b></td><td><span class="badge a3">older</span></td></tr>':'')+'</table></div></div>';}
@@ -316,8 +317,8 @@ function waText(p){
 }
 function bindStatement(){
   var p=byId(S.pid);
-  document.getElementById('back').onclick=function(){S.pid=null;render();};
-  document.getElementById('df').onchange=function(){S.from=iso(this.value)||'20250401';render();};
+  document.getElementById('back').onclick=function(){S.pid=null;render();window.scrollTo(0,S.retY||0);};
+  document.getElementById('df').onchange=function(){S.from=iso(this.value)||masterFrom();render();};
   document.getElementById('dt').onchange=function(){S.to=iso(this.value)||String(S.d.meta.maxdate);render();};
   document.getElementById('ty').onchange=function(){S.type=this.value;render();};
   var sq=document.getElementById('sq');sq.oninput=function(){S.sq=sq.value;var pos=sq.selectionStart;render();var n=document.getElementById('sq');n.focus();n.setSelectionRange(pos,pos);};
