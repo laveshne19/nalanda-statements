@@ -50,3 +50,15 @@ input.s{flex:1 1 180px}
 
 .grp td{background:#e3f1ea;font-size:13px;color:#0b5d3b;padding:6px 8px}
 #cf,#spf,#sort{max-width:48%}
+
+/* statements: bigger, bolder; print modes */
+.stmt{font-size:15.5px;font-weight:600}
+.stmt td,.stmt th{font-weight:700}
+.stmt .sub{font-weight:500}
+@media print{.stmt{font-size:13px}.stmt td,.stmt th{padding:4px 5px}body.print-ledger-only .card:not(.ledger-card){display:none!important}body.print-ledger-only .ledger-card{box-shadow:none;margin:0}}
+
+/* sortable column headers */
+th.srt{cursor:pointer;user-select:none;white-space:nowrap}
+th.srt:hover{text-decoration:underline}
+th.srt[data-dir=asc]::after{content:' \25B2';font-size:10px}
+th.srt[data-dir=desc]::after{content:' \25BC';font-size:10px}

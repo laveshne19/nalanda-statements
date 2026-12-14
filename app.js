@@ -47,6 +47,35 @@ async function boot(pass){
   render();
 }
 /* ------------------------------------------------------------- helpers over data */
+/* ------------------------------------------------------------- SORTING: click any column header */
+function makeSortable(){
+  document.querySelectorAll('table:not(.nosort)').forEach(function(t){
+    var hdr=t.querySelector('tr'); if(!hdr||!hdr.querySelector('th')||t.querySelector('tr.grp'))return;
+    Array.prototype.forEach.call(hdr.querySelectorAll('th'),function(th,ci){
+      if(!th.textContent.trim())return;
+      th.classList.add('srt');
+      th.onclick=function(){sortTable(t,ci,th);};
+    });
+  });
+}
+function sortTable(t,ci,th){
+  var dir=th.getAttribute('data-dir')==='asc'?'desc':'asc';
+  Array.prototype.forEach.call(t.querySelectorAll('th'),function(x){x.removeAttribute('data-dir');});
+  th.setAttribute('data-dir',dir);
+  var rows=Array.prototype.slice.call(t.querySelectorAll('tr')).slice(1);
+  var moving=rows.filter(function(r){return !r.querySelector('td[colspan]')&&!r.classList.contains('grp');});
+  var fixed=rows.filter(function(r){return moving.indexOf(r)<0;});
+  function val(r){var c=r.children[ci];var txt=c?c.textContent.replace(/\s+/g,' ').trim():'';var n=txt.replace(/[\u20B9,%\s]/g,'');if(/^-?\d+(\.\d+)?$/.test(n))return{num:true,v:parseFloat(n)};return{num:false,v:txt.toLowerCase()};}
+  var keyed=moving.map(function(r){return{r:r,k:val(r)};});
+  keyed.sort(function(a,b){
+    var x=a.k,y=b.k,c;
+    if(x.num&&y.num)c=x.v-y.v;else if(x.num!==y.num)c=x.num?-1:1;else c=x.v<y.v?-1:x.v>y.v?1:0;
+    return dir==='asc'?c:-c;
+  });
+  var tb=t.querySelector('tbody')||t;
+  keyed.forEach(function(k){tb.appendChild(k.r);});
+  fixed.forEach(function(r){tb.appendChild(r);});
+}
 function masterFrom(){var m=S.d&&S.d.meta&&S.d.meta.master_from;return m?String(m).replace(/-/g,''):'20250401';}
 function P(){return S.d.parties;}
 function byId(id){var m=S.idm;if(!m||m.__n!==S.d.parties.length){m={__n:S.d.parties.length};S.d.parties.forEach(function(p){m[p.id]=p;});S.idm=m;}return m[id];}
@@ -63,6 +92,7 @@ function shell(inner){
   if(adm)tabs.unshift(['team','Team']);
   APP.innerHTML='<header class="noprint"><div class="top"><div><h1>Nalanda Enterprises</h1><small>'+esc(d.meta.name)+' &middot; updated '+esc(d.meta.updated)+(d.meta.master_from?' &middot; statements from '+esc(d.meta.master_from):'')+'</small></div><button class="rf" onclick="window.print()">Print</button><button class="rf" id="rf">Refresh</button></div><nav>'+tabs.map(function(t){return'<button data-t="'+t[0]+'" class="'+(S.tab===t[0]&&!S.pid&&S.ck==null?'on':'')+'">'+t[1]+'</button>';}).join('')+'</nav></header><main>'+inner+'</main>';
   document.getElementById('rf').onclick=function(){location.reload();};
+  makeSortable();
   Array.prototype.forEach.call(document.querySelectorAll('nav button'),function(b){b.onclick=function(){S.tab=b.getAttribute('data-t');S.pid=null;S.ck=null;window.scrollTo(0,0);render();};});
   Array.prototype.forEach.call(document.querySelectorAll('[data-ck]'),function(r){r.onclick=function(e){if(e.target.closest('a,button,input,select,label'))return;S.retY=window.scrollY;S.ck=r.getAttribute('data-ck');window.scrollTo(0,0);render();};});
   Array.prototype.forEach.call(document.querySelectorAll('[data-pid]'),function(r){r.onclick=function(e){if(e.target.closest('a,button'))return;S.retY=window.scrollY;S.pid=+r.getAttribute('data-pid');S.sq='';S.type='';S.from=masterFrom();S.to=String(S.d.meta.maxdate);window.scrollTo(0,0);render();};});
@@ -127,7 +157,7 @@ function partiesView(){
   var f={out:function(a,b){return b.bal-a.bal;},age:function(a,b){return(b.age||0)-(a.age||0);},name:function(a,b){return a.n.localeCompare(b.n);},sale:function(a,b){return(b.ms[b.ms.length-1])-(a.ms[a.ms.length-1]);},city:function(a,b){var x=cityOf(a),y=cityOf(b);if(x!==y)return x==='Not set'?1:y==='Not set'?-1:x.localeCompare(y);return b.bal-a.bal;}};
   list.sort(f[S.sort]||f.out);
   var tot=list.reduce(function(s,p){return s+Math.max(0,p.bal);},0);
-  var h='<div class="card"><div class="row"><input class="s" id="q" placeholder="Search party / city" value="'+esc(S.q)+'">'+spSelect()+'<select id="bf"><option value="" '+(!S.bf?'selected':'')+'>All balances</option><option value="pos" '+(S.bf==='pos'?'selected':'')+'>Outstanding</option><option value="zero" '+(S.bf==='zero'?'selected':'')+'>Cleared</option><option value="neg" '+(S.bf==='neg'?'selected':'')+'>Advance</option></select><select id="sort"><option value="out" '+(S.sort==='out'?'selected':'')+'>Sort: outstanding</option><option value="age" '+(S.sort==='age'?'selected':'')+'>Sort: oldest due</option><option value="name" '+(S.sort==='name'?'selected':'')+'>Sort: name</option><option value="sale" '+(S.sort==='sale'?'selected':'')+'>Sort: sales this month</option><option value="city" '+(S.sort==='city'?'selected':'')+'>Sort: route / city wise</option></select><button class="btn sm o" id="pdfl">PDF of this list</button></div><div class="sub">'+list.length+' parties &middot; total receivable '+inr(tot)+'</div></div>';
+  var h='<div class="card"><div class="row"><input class="s" id="q" placeholder="Search party / city" value="'+esc(S.q)+'"><button class="btn sm" onclick="window.print()">Print list</button>'+spSelect()+'<select id="bf"><option value="" '+(!S.bf?'selected':'')+'>All balances</option><option value="pos" '+(S.bf==='pos'?'selected':'')+'>Outstanding</option><option value="zero" '+(S.bf==='zero'?'selected':'')+'>Cleared</option><option value="neg" '+(S.bf==='neg'?'selected':'')+'>Advance</option></select><select id="sort"><option value="out" '+(S.sort==='out'?'selected':'')+'>Sort: outstanding</option><option value="age" '+(S.sort==='age'?'selected':'')+'>Sort: oldest due</option><option value="name" '+(S.sort==='name'?'selected':'')+'>Sort: name</option><option value="sale" '+(S.sort==='sale'?'selected':'')+'>Sort: sales this month</option><option value="city" '+(S.sort==='city'?'selected':'')+'>Sort: route / city wise</option></select><button class="btn sm o" id="pdfl">PDF of this list</button></div><div class="sub">'+list.length+' parties &middot; total receivable '+inr(tot)+'</div></div>';
   h+='<div class="card"><div class="wrap"><table><tr><th>Party</th><th class="r">Outstanding</th><th>Oldest due</th><th class="r">Last bill</th></tr>'+list.slice(0,3000).map(function(p,i,arr){var gh='';if(S.sort==='city'&&(i===0||cityOf(arr[i-1])!==cityOf(p))){var cc=cityOf(p),cs=list.filter(function(x){return cityOf(x)===cc;});gh='<tr class="grp"><td colspan="4"><b>'+esc(cc)+'</b> &middot; '+cs.length+' parties &middot; '+inr(cs.reduce(function(s,x){return s+Math.max(0,x.bal);},0))+'</td></tr>';}return gh+'<tr class="click" data-pid="'+p.id+'"><td><div class="name">'+esc(p.n)+'</div><div class="sub">'+esc(p.city||'')+(S.d.meta.role==='admin'?' &middot; '+esc(p.sp.join(', ')):'')+'</div></td><td class="r"><b>'+inr(p.bal)+'</b></td><td>'+(p.bal>0.5?ageBadge(p.age):'<span class="pill">clear</span>')+'</td><td class="r sub">'+(p.ls?dd(p.ls):'-')+'</td></tr>';}).join('')+'</table></div></div>';
   return h;
 }
@@ -201,7 +231,7 @@ function khataView(k,adm){
     h+='<div class="card click" data-ck="'+esc(p.customer_id)+'" id="ck-'+esc(p.customer_id)+'"><div class="row" style="justify-content:space-between;align-items:center"><div><div class="name" style="font-size:16px">'+esc(p.name)+' <span class="sub" style="font-weight:400">&rsaquo; open statement</span></div><div class="sub">'+esc(p.salesperson||'')+(p.open_invoices?' &middot; '+p.open_invoices+' unpaid invoice(s)':'')+(p.outstanding>0?' &middot; oldest due '+(p.oldest_due_days||0)+' days':'')+'</div></div>'+
        '<div style="text-align:right"><div class="sub">Outstanding</div><div style="font-size:19px;font-weight:800;color:'+(p.outstanding>0?'var(--red)':'var(--grn)')+'">'+inr(p.outstanding)+'</div></div></div>'+
        '<div class="leg" style="margin:6px 0 8px"><span>Opening: <b>'+inr(p.opening)+'</b></span><span>Cash sales: <b>'+inr(p.total_sales)+'</b></span><span>Received: <b>'+inr(p.total_received)+'</b></span><span>Last sale: <b>'+(dd(p.last_sale||'')||'-')+'</b></span><span>Last receipt: <b>'+(dd(p.last_payment||'')||'-')+'</b></span></div>'+
-       '<div class="wrap"><table><tr><th>Date</th><th>Particulars</th><th>Ref</th><th class="r">Debit</th><th class="r">Credit</th><th class="r">Balance</th></tr>'+
+       '<div class="wrap"><table class="nosort"><tr><th>Date</th><th>Particulars</th><th>Ref</th><th class="r">Debit</th><th class="r">Credit</th><th class="r">Balance</th></tr>'+
        (p.lines||[]).map(function(l){return'<tr'+(l.manual?' style="background:#fff6e5"':'')+'><td class="sub">'+dd(l.date||'')+'</td><td>'+esc(l.type)+(l.mode?' <span class="sub">('+esc(l.mode)+')</span>':'')+(l.note?'<div class="sub">'+esc(l.note)+'</div>':'')+'</td><td class="sub">'+esc(l.ref||'')+'</td><td class="r">'+(l.debit?inr(l.debit):'')+'</td><td class="r">'+(l.credit?inr(l.credit):'')+'</td><td class="r"><b>'+inr(l.balance)+'</b></td></tr>';}).join('')+
        '<tr class="grp"><td colspan="3"><b>Closing balance</b></td><td class="r">'+inr(p.total_sales+p.opening)+'</td><td class="r">'+inr(p.total_received+((p.lines||[]).reduce(function(s,l){return s+(l.type==='Credit Note'?l.credit:0);},0)))+'</td><td class="r"><b>'+inr(p.outstanding)+'</b></td></tr></table></div></div>';
   });
@@ -250,7 +280,7 @@ function khataPartyView(p){
      pend.map(function(b){return'<tr class="o'+(b.older?3:ageCls(b.age||0))+'"><td>'+esc(b.no)+'</td><td>'+(b.dt?dd(b.dt):'')+'</td><td class="r">'+inr(b.orig)+'</td><td class="r"><b>'+inr(b.open)+'</b></td><td>'+(b.older?'<span class="badge a3">older</span>':ageBadge(b.age))+'</td></tr>';}).join('')+
      '<tr><td colspan="3"><b>Total pending</b></td><td class="r"><b>'+inr(p.outstanding)+'</b></td><td></td></tr></table></div></div>';}
   else if(p.outstanding<-0.5)h+='<div class="card"><b>Advance with us: '+inr(-p.outstanding)+'</b></div>';
-  h+='<div class="card"><h3>Cash ledger</h3><div class="sub">Opening balance as per khata '+inr(p.opening)+' &middot; '+lines.length+' entries &middot; live from Zoho Books, updated '+esc(k.generated_at?new Date(k.generated_at).toLocaleString('en-IN'):'')+'</div><div class="wrap"><table><tr><th>Date</th><th>Particulars</th><th>Ref</th><th class="r">Debit</th><th class="r">Credit</th><th class="r">Balance</th></tr>'+
+  h+='<div class="card"><h3>Cash ledger</h3><div class="sub">Opening balance as per khata '+inr(p.opening)+' &middot; '+lines.length+' entries &middot; live from Zoho Books, updated '+esc(k.generated_at?new Date(k.generated_at).toLocaleString('en-IN'):'')+'</div><div class="wrap"><table class="nosort"><tr><th>Date</th><th>Particulars</th><th>Ref</th><th class="r">Debit</th><th class="r">Credit</th><th class="r">Balance</th></tr>'+
      lines.map(function(l){return'<tr'+(l.manual?' style="background:#fff6e5"':'')+'><td>'+dd(l.date||'')+'</td><td>'+esc(l.type)+(l.mode?' <span class="sub">('+esc(l.mode)+')</span>':'')+(l.note?'<div class="sub">'+esc(l.note)+'</div>':'')+'</td><td class="sub">'+esc(l.ref||'')+'</td><td class="r">'+(l.debit?inr(l.debit):'')+'</td><td class="r">'+(l.credit?inr(l.credit):'')+'</td><td class="r">'+inr(l.balance)+'</td></tr>';}).join('')+
      '<tr><td colspan="3"><b>Closing balance</b></td><td class="r"><b>'+inr(dr)+'</b></td><td class="r"><b>'+inr(cr)+'</b></td><td class="r"><b>'+inr(p.outstanding)+'</b></td></tr></table></div><div class="sub">Debit = cash sale / opening, Credit = cash or UPI received / credit note. Positive balance = party owes Nalanda Enterprises.</div></div>';
   return h;
@@ -296,20 +326,20 @@ function statementView(p){
   var d=S.d,sr=statementRows(p),types={};p.st.forEach(function(r){types[r[1]]=1;});
   var dr=0,cr=0;sr.rows.forEach(function(r){dr+=r[3];cr+=r[4];});
   var ob=p.bills.slice().sort(function(a,b){return b[4]-a[4];});
-  var h='<div class="noprint row"><button class="btn o" id="back">&larr; Back</button></div>';
-  h+='<div class="printhead"><h2 style="margin:0">Nalanda Enterprises</h2><div>Statement of account</div></div>';
+  var h='<div class="stmt"><div class="noprint row"><button class="btn o" id="back">&larr; Back</button></div>';
+  h+='<div class="printhead"><h2 style="margin:0">Nalanda Enterprises</h2><div><b>'+esc(p.n)+'</b></div><div>Statement of account &middot; period '+dstr(S.from)+' to '+dstr(S.to)+'</div></div>';
   h+='<div class="card"><div class="name" style="font-size:18px">'+esc(p.n)+'</div><div class="sub">'+esc(p.city||'')+(p.ph?' &middot; '+esc(p.ph):'')+(d.meta.role==='admin'?' &middot; '+esc(p.sp.join(', ')):'')+'</div>'+
      '<div class="grid" style="margin-top:8px"><div class="kpi"><div class="l">Outstanding</div><div class="v">'+inr(p.bal)+'</div></div><div class="kpi red"><div class="l">Oldest pending</div><div class="v">'+(p.bal>0.5&&p.age!=null?p.age+' days':(p.older>0?'older':'-'))+'</div></div><div class="kpi"><div class="l">Pending over 30 days</div><div class="v">'+inr(over(p,30))+'</div></div><div class="kpi"><div class="l">Last payment</div><div class="v" style="font-size:16px">'+(p.lr?dd(p.lr)+'<br><span class="sub">'+inr(p.lra)+'</span>':'-')+'</div></div></div>'+
      '<div class="row noprint">'+(p.ph?'<a class="btn sm" href="tel:'+esc(p.ph)+'">Call</a>':'')+'<button class="btn sm w" id="wa">WhatsApp reminder</button><button class="btn sm" id="shr">Share PDF</button><button class="btn sm o" id="prn">Download PDF</button><button class="btn sm" onclick="window.print()">Print</button></div></div>';
   if(p.bal>0.5){h+='<div class="card"><h3>Pending invoices (oldest first)</h3><div class="wrap"><table><tr><th>Invoice</th><th>Bill date</th><th class="r">Bill amount</th><th class="r">Pending</th><th>Days since bill</th><th>Overdue (after 30-day credit)</th></tr>'+
      ob.map(function(b){return'<tr class="o'+ageCls(b[4])+'"><td>'+esc(b[0])+'</td><td>'+dd(b[1])+'</td><td class="r">'+inr(b[2])+'</td><td class="r"><b>'+inr(b[3])+'</b></td><td>'+ageBadge(b[4])+'</td><td>'+(b[4]>30?'<span class="badge a2">'+(b[4]-30)+' days</span>':'<span class="sub">not yet due</span>')+'</td></tr>';}).join('')+
      (p.older>0?'<tr class="o3"><td colspan="3">Opening / older balance (bills before the history window)</td><td class="r"><b>'+inr(p.older)+'</b></td><td><span class="badge a3">older</span></td></tr>':'')+'</table></div></div>';}
-  h+='<div class="card"><h3>Ledger statement</h3><div class="row noprint"><label class="sub">From <input type="date" id="df" value="'+isoDate(S.from)+'" min="2025-04-01"></label><label class="sub">To <input type="date" id="dt" value="'+isoDate(S.to)+'"></label><select id="ty"><option value="">All entries</option>'+Object.keys(types).map(function(t){return'<option '+(S.type===t?'selected':'')+'>'+esc(t)+'</option>';}).join('')+'</select><input class="s" id="sq" placeholder="Search invoice / narration" value="'+esc(S.sq)+'"></div>'+
-     '<div class="sub">Period '+dstr(S.from)+' to '+dstr(S.to)+' &middot; '+sr.rows.length+' entries</div><div class="wrap"><table><tr><th>Date</th><th>Type</th><th>No</th><th class="r">Debit</th><th class="r">Credit</th><th class="r">Balance</th></tr>'+
+  h+='<div class="card ledger-card"><h3>Ledger statement</h3><div class="row noprint"><button class="btn sm o" id="pl">Print ledger only</button><button class="btn sm" id="pf">Print full statement</button></div><div class="row noprint"><label class="sub">From <input type="date" id="df" value="'+isoDate(S.from)+'" min="2025-04-01"></label><label class="sub">To <input type="date" id="dt" value="'+isoDate(S.to)+'"></label><select id="pr"><option value="">Period...</option><option value="1">Last 1 month</option><option value="3">Last 3 months</option><option value="6">Last 6 months</option><option value="12">Last 12 months</option><option value="fy">From master date</option><option value="all">All since start</option></select><select id="ty"><option value="">All entries</option>'+Object.keys(types).map(function(t){return'<option '+(S.type===t?'selected':'')+'>'+esc(t)+'</option>';}).join('')+'</select><input class="s" id="sq" placeholder="Search invoice / narration" value="'+esc(S.sq)+'"></div>'+
+     '<div class="sub">Period '+dstr(S.from)+' to '+dstr(S.to)+' &middot; '+sr.rows.length+' entries</div><div class="wrap"><table class="nosort"><tr><th>Date</th><th>Type</th><th>No</th><th class="r">Debit</th><th class="r">Credit</th><th class="r">Balance</th></tr>'+
      '<tr><td colspan="5"><b>Opening balance</b></td><td class="r"><b>'+inr(sr.open)+'</b></td></tr>'+
      sr.rows.map(function(r){var pdx=r[0]>iso(S.d.meta.today)?' <span class="pill">post-dated</span>':'';return'<tr><td>'+dstr(r[0])+'</td><td>'+esc(r[1])+pdx+(r[6]?'<div class="sub">'+esc(r[6])+'</div>':'')+'</td><td>'+esc(r[2])+'</td><td class="r">'+(r[3]?inr(r[3]):'')+'</td><td class="r">'+(r[4]?inr(r[4]):'')+'</td><td class="r">'+inr(r[5])+'</td></tr>';}).join('')+
      '<tr><td colspan="3"><b>Total</b></td><td class="r"><b>'+inr(dr)+'</b></td><td class="r"><b>'+inr(cr)+'</b></td><td class="r"><b>'+inr(sr.rows.length?sr.rows[sr.rows.length-1][5]:sr.open)+'</b></td></tr></table></div><div class="sub">Debit = sale / charge, Credit = payment / credit note. Positive balance = dealer owes us. Updated '+esc(d.meta.updated)+'.</div></div>';
-  return h;
+  return h+'</div>';
 }
 function isoDate(s){s=String(s);return s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8);}
 function waText(p){
@@ -325,12 +355,23 @@ function bindStatement(){
   document.getElementById('df').onchange=function(){S.from=iso(this.value)||masterFrom();render();};
   document.getElementById('dt').onchange=function(){S.to=iso(this.value)||String(S.d.meta.maxdate);render();};
   document.getElementById('ty').onchange=function(){S.type=this.value;render();};
+  document.getElementById('pr').onchange=function(){
+    var v=this.value; if(!v)return;
+    var from;
+    if(v==='all')from='20250401';
+    else if(v==='fy')from=masterFrom();
+    else{var t=new Date(String(S.d.meta.today)+'T00:00:00');t.setMonth(t.getMonth()-(+v));from=String(t.getFullYear())+('0'+(t.getMonth()+1)).slice(-2)+('0'+t.getDate()).slice(-2);if(from<masterFrom())from=masterFrom();}
+    S.from=from; S.to=String(S.d.meta.maxdate); render();
+  };
   var sq=document.getElementById('sq');sq.oninput=function(){S.sq=sq.value;var pos=sq.selectionStart;render();var n=document.getElementById('sq');n.focus();n.setSelectionRange(pos,pos);};
   document.getElementById('wa').onclick=function(){var ph=(p.ph||'').replace(/\D/g,'');if(ph.length===10)ph='91'+ph;window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(waText(p)),'_blank');};
   var pn='Statement_'+fname(p.n)+'_'+iso(S.d.meta.today)+'.pdf';
   document.getElementById('shr').onclick=function(){deliver(statementPdf(p),pn,'Statement - '+p.n);};
   document.getElementById('prn').onclick=function(){dlBlob(statementPdf(p),pn);};
+  document.getElementById('pl').onclick=function(){printMode('print-ledger-only');};
+  document.getElementById('pf').onclick=function(){printMode('print-full');};
 }
+function printMode(m){document.body.classList.add(m);window.addEventListener('afterprint',function f(){document.body.classList.remove(m);window.removeEventListener('afterprint',f);});window.print();}
 /* ------------------------------------------------------------- ROUTES / CITIES */
 function routesView(){
   var m={};P().filter(spOnly).forEach(function(p){var c=cityOf(p),x=(m[c]=m[c]||{c:c,n:0,o:0,o30:0,coll:0,sale:0});x.n++;x.o+=Math.max(0,p.bal);x.o30+=over(p,30);x.coll+=p.mc[p.mc.length-1]||0;x.sale+=p.ms[p.ms.length-1]||0;});
