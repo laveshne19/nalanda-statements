@@ -90,6 +90,7 @@ function shell(inner){
   var tabs=[['home','Home'],['scheme','Incentive'],['parties','Parties'],['overdue','Overdue'],['sales','Sales'],['routes','Routes / Cities'],['inactive','Dealers'],['cash','Cash Khata']];
   if(!d.scheme)tabs=tabs.filter(function(t){return t[0]!=='scheme';});
   if(adm)tabs.unshift(['team','Team']);
+  if(adm)tabs.splice(1,0,['vendors','Payables & Zero']);
   APP.innerHTML='<header class="noprint"><div class="top"><div><h1>Nalanda Enterprises</h1><small>'+esc(d.meta.name)+' &middot; updated '+esc(d.meta.updated)+(d.meta.master_from?' &middot; statements from '+esc(d.meta.master_from):'')+'</small></div><button class="rf" onclick="window.print()">Print</button><button class="rf" id="rf">Refresh</button></div><nav>'+tabs.map(function(t){return'<button data-t="'+t[0]+'" class="'+(S.tab===t[0]&&!S.pid&&S.ck==null?'on':'')+'">'+t[1]+'</button>';}).join('')+'</nav></header><main>'+inner+'</main>';
   document.getElementById('rf').onclick=function(){location.reload();};
   makeSortable();
@@ -100,7 +101,7 @@ function shell(inner){
 function render(){
   if(S.ck!=null){var kp=khataParty(S.ck);if(kp){shell(khataPartyView(kp));bindKhataParty(kp);return;}S.ck=null;}
   if(S.pid!=null){shell(statementView(byId(S.pid)));bindStatement();return;}
-  var v={home:homeView,team:teamView,parties:partiesView,overdue:overdueView,sales:salesView,inactive:inactiveView,routes:routesView,scheme:schemeView,cash:cashView}[S.tab]||homeView;
+  var v={home:homeView,vendors:vendorView,team:teamView,parties:partiesView,overdue:overdueView,sales:salesView,inactive:inactiveView,routes:routesView,scheme:schemeView,cash:cashView}[S.tab]||homeView;
   shell(v());bindCommon();
 }
 function bindCommon(){
@@ -143,6 +144,24 @@ function homeView(){
 }
 /* ------------------------------------------------------------- TEAM (admin) */
 function spsList(){var q=(S.tq||'').toLowerCase();var l=(S.d.sps||[]).filter(function(x){return!q||x.name.toLowerCase().indexOf(q)>=0;});var k={out:function(a,b){return b.out-a.out;},pct:function(a,b){return(b.ctarget?b.coll/b.ctarget:0)-(a.ctarget?a.coll/a.ctarget:0);},sales:function(a,b){return b.sales-a.sales;}}[S.tsort]||function(a,b){return a.name.localeCompare(b.name);};return l.sort(k);}
+function vendorView(){
+  var d=S.d,q=(S.vq||'').toLowerCase();
+  function pidOf(n){var f=(d.parties||[]).filter(function(p){return p.n===n;})[0];return f?f.id:null;}
+  function ok(r){return !q||r.n.toLowerCase().indexOf(q)>=0;}
+  function stmt(n){var id=pidOf(n);return id==null?'<span class="sub">no statement</span>':'<button onclick="window.__vs('+id+')">Statement</button>';}
+  var vend=(d.vendors||[]).filter(ok),pay=vend.filter(function(r){return r.bal>0;}).sort(function(a,b){return b.bal-a.bal;}),adv=vend.filter(function(r){return r.bal<0;}).sort(function(a,b){return a.bal-b.bal;}),zero=(d.zerol||[]).filter(ok).sort(function(a,b){return a.n.localeCompare(b.n);});
+  var tot=pay.reduce(function(s,r){return s+r.bal;},0);
+  function table(title,list,bal){
+    var h='<div class="card"><h3>'+title+' <span class="sub">('+list.length+')</span></h3><div class="wrap"><table><tr><th>Ledger</th><th>Group</th>'+(bal?'<th class="r">Balance</th>':'')+'<th>Statement</th></tr>';
+    list.forEach(function(r){h+='<tr><td class="name">'+esc(r.n)+'</td><td>'+esc(r.g)+'</td>'+(bal?'<td class="r">'+inr(r.bal)+'</td>':'')+'<td>'+stmt(r.n)+'</td></tr>';});
+    return h+'</table></div></div>';
+  }
+  var h='<div class="card"><h3>Payables &amp; zero-balance ledgers (admin only)</h3><div class="row noprint"><input class="s" id="vq" placeholder="Search ledger" value="'+esc(S.vq||'')+'" onchange="window.__vq(this.value)"><button onclick="printMode(\'print-full\')">Print</button></div><div class="sub">Total payable to vendors: '+inr(tot)+'. Balances are from Tally as of the last refresh.</div></div>';
+  h+=table('Payables to vendors',pay,true)+table('Advances to vendors',adv,true)+table('Zero-balance ledgers',zero,false);
+  return h;
+}
+window.__vq=function(v){S.vq=v;render();};
+window.__vs=function(id){S.pid=id;S.retY=0;render();};
 function teamView(){
   var h='<div class="card"><h3>Salespeople - collection &amp; sales this month</h3><div class="row noprint"><input class="s" id="tq" placeholder="Search salesperson" value="'+esc(S.tq||'')+'"><select id="tsort"><option value="" '+(!S.tsort?'selected':'')+'>Sort: name</option><option value="out" '+(S.tsort==='out'?'selected':'')+'>Sort: outstanding</option><option value="pct" '+(S.tsort==='pct'?'selected':'')+'>Sort: collection %</option><option value="sales" '+(S.tsort==='sales'?'selected':'')+'>Sort: sales</option></select></div><div class="wrap"><table><tr><th>Salesperson</th><th class="r">Outstanding</th><th class="r">Over 30d</th><th class="r">Collected</th><th class="r">Target</th><th class="r">%</th><th class="r">Sales</th><th class="r">Inactive</th></tr>';
   spsList().forEach(function(x){var pc=x.ctarget?100*x.coll/x.ctarget:0;h+='<tr class="click" onclick="window.__sp(\''+esc(x.name).replace(/'/g,"\\'")+'\')"><td class="name">'+esc(x.name)+'</td><td class="r">'+lk(x.out)+'</td><td class="r">'+lk(x.o30)+'</td><td class="r">'+lk(x.coll)+'</td><td class="r">'+lk(x.ctarget)+'</td><td class="r"><span class="badge '+(pc>=80?'a0':pc>=40?'a1':'a2')+'">'+pc.toFixed(0)+'%</span></td><td class="r">'+lk(x.sales)+'</td><td class="r">'+x.inactive+'</td></tr>';});
