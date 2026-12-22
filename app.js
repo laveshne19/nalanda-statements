@@ -156,7 +156,7 @@ function vendorView(){
     list.forEach(function(r){h+='<tr><td class="name">'+esc(r.n)+'</td><td>'+esc(r.g)+'</td>'+(bal?'<td class="r">'+inr(r.bal)+'</td>':'')+'<td>'+stmt(r.n)+'</td></tr>';});
     return h+'</table></div></div>';
   }
-  var h='<div class="card"><h3>Payables &amp; zero-balance ledgers (admin only)</h3><div class="row noprint"><input class="s" id="vq" placeholder="Search ledger" value="'+esc(S.vq||'')+'" onchange="window.__vq(this.value)"><button onclick="printMode(\'print-full\')">Print</button></div><div class="sub">Total payable to vendors: '+inr(tot)+'. Balances are from Tally as of the last refresh.</div></div>';
+  var h='<div class="card"><h3>Payables &amp; zero-balance ledgers (admin only)</h3><div class="row noprint"><input class="s" id="vq" placeholder="Search ledger" value="'+esc(S.vq||'')+'" onchange="window.__vq(this.value)"><button onclick="printMode(\'print-full\')">Print</button></div><div class="sub">Total payable to vendors: '+inr(tot)+'. Balances as of the last refresh.</div></div>';
   h+=table('Payables to vendors',pay,true)+table('Advances to vendors',adv,true)+table('Zero-balance ledgers',zero,false);
   return h;
 }
@@ -268,7 +268,7 @@ function khataLive(pass){
     if(!r.ok)throw new Error('HTTP '+r.status);if((r.headers.get('content-type')||'').indexOf('json')<0)return{empty:true,needs_setup:true};return r.json();
   }).then(function(k){
     if(!k)return;
-    if(k.empty){S.kstat=k.needs_setup?'Cash Khata server setup is not complete. Open https://srv1693296.hstgr.cloud/khata/setup once, enter the Zoho Books keys and add this access code under ACCESS.':(k.last_error?'Cash Khata server cannot reach Zoho Books: '+k.last_error:'Cash Khata server is set up but has not synced with Zoho Books yet.');return;}
+    if(k.empty){S.kstat=k.needs_setup?'Cash Khata server setup is not complete. Open https://srv1693296.hstgr.cloud/khata/setup once, enter the account keys and add this access code under ACCESS.':(k.last_error?'Cash Khata server cannot reach the accounts server: '+k.last_error:'Cash Khata server is set up but has no data yet.');return;}
     S.d.cash_khata=k;S.kstat='ok';S.ktime=Date.now();try{localStorage.setItem(ck,JSON.stringify(k));}catch(e){}
   }).catch(function(e){S.kstat='Cash Khata server not reachable ('+(e&&e.message||'network')+'). Showing the last saved copy.';S.ktime=Date.now();})
   .then(function(){if(S.tab==='cash'||S.ck!=null)render();});
@@ -299,7 +299,7 @@ function khataPartyView(p){
      pend.map(function(b){return'<tr class="o'+(b.older?3:ageCls(b.age||0))+'"><td>'+esc(b.no)+'</td><td>'+(b.dt?dd(b.dt):'')+'</td><td class="r">'+inr(b.orig)+'</td><td class="r"><b>'+inr(b.open)+'</b></td><td>'+(b.older?'<span class="badge a3">older</span>':ageBadge(b.age))+'</td></tr>';}).join('')+
      '<tr><td colspan="3"><b>Total pending</b></td><td class="r"><b>'+inr(p.outstanding)+'</b></td><td></td></tr></table></div></div>';}
   else if(p.outstanding<-0.5)h+='<div class="card"><b>Advance with us: '+inr(-p.outstanding)+'</b></div>';
-  h+='<div class="card"><h3>Cash ledger</h3><div class="sub">Opening balance as per khata '+inr(p.opening)+' &middot; '+lines.length+' entries &middot; live from Zoho Books, updated '+esc(k.generated_at?new Date(k.generated_at).toLocaleString('en-IN'):'')+'</div><div class="wrap"><table class="nosort"><tr><th>Date</th><th>Particulars</th><th>Ref</th><th class="r">Debit</th><th class="r">Credit</th><th class="r">Balance</th></tr>'+
+  h+='<div class="card"><h3>Cash ledger</h3><div class="sub">Opening balance as per khata '+inr(p.opening)+' &middot; '+lines.length+' entries &middot; live, updated '+esc(k.generated_at?new Date(k.generated_at).toLocaleString('en-IN'):'')+'</div><div class="wrap"><table class="nosort"><tr><th>Date</th><th>Particulars</th><th>Ref</th><th class="r">Debit</th><th class="r">Credit</th><th class="r">Balance</th></tr>'+
      lines.map(function(l){return'<tr'+(l.manual?' style="background:#fff6e5"':'')+'><td>'+dd(l.date||'')+'</td><td>'+esc(l.type)+(l.mode?' <span class="sub">('+esc(l.mode)+')</span>':'')+(l.note?'<div class="sub">'+esc(l.note)+'</div>':'')+'</td><td class="sub">'+esc(l.ref||'')+'</td><td class="r">'+(l.debit?inr(l.debit):'')+'</td><td class="r">'+(l.credit?inr(l.credit):'')+'</td><td class="r">'+inr(l.balance)+'</td></tr>';}).join('')+
      '<tr><td colspan="3"><b>Closing balance</b></td><td class="r"><b>'+inr(dr)+'</b></td><td class="r"><b>'+inr(cr)+'</b></td><td class="r"><b>'+inr(p.outstanding)+'</b></td></tr></table></div><div class="sub">Debit = cash sale / opening, Credit = cash or UPI received / credit note. Positive balance = party owes Nalanda Enterprises.</div></div>';
   return h;
@@ -311,7 +311,7 @@ function khataWaText(p){
   return t+'\nKindly arrange the payment. Thank you.';
 }
 function khataPdf(p){
-  var k=S.d.cash_khata,doc=new PdfDoc(),lines=p.lines||[];doc.foot='Live from Zoho Books, '+(k.generated_at?new Date(k.generated_at).toLocaleString('en-IN'):'');
+  var k=S.d.cash_khata,doc=new PdfDoc(),lines=p.lines||[];doc.foot='Updated '+(k.generated_at?new Date(k.generated_at).toLocaleString('en-IN'):'');
   doc.text(doc.M,doc.y-16,'Nalanda Enterprises',16,1);doc.y-=20;doc.para('Cash khata statement - '+dd(k.today||''),9,0,0.35);
   doc.y-=4;doc.para(p.name,13,1);doc.para('Cash account'+(p.city?'   '+p.city:'')+(p.phone?'   Phone: '+p.phone:''),9,0,0.35);
   doc.para('Balance due (Rs.): '+pdfInr(p.outstanding)+'     Opening (Rs.): '+pdfInr(p.opening)+'     Cash sales (Rs.): '+pdfInr(p.total_sales)+'     Received (Rs.): '+pdfInr(p.total_received),9.5,1);doc.y-=4;
@@ -483,7 +483,7 @@ function schemeView(){
   var kp=adm?((d.sps||[]).filter(function(x){return x.name===S.scp})[0]||{}):d.kpi;
   var pc=function(a,b){return b?Math.min(100,Math.round(100*a/b)):0;};
   var bar=function(a,b){var p=b?Math.min(100,100*a/b):0;return'<div class="bar"><i style="width:'+p+'%"></i></div>';};
-  h+='<div class="card"><div class="row">'+(adm?'<select id="scp">'+names.map(function(n){return'<option '+(n===S.scp?'selected':'')+'>'+esc(n)+'</option>';}).join('')+'</select>':'')+'</div><h3>'+esc(sc.name)+' ('+dd(sc.from)+' to '+dd(sc.to)+')</h3><div class="sub">Updated '+esc(sc.updated)+' &middot; refreshed 4 times a day from invoices in Zoho (net of credit notes)</div></div>';
+  h+='<div class="card"><div class="row">'+(adm?'<select id="scp">'+names.map(function(n){return'<option '+(n===S.scp?'selected':'')+'>'+esc(n)+'</option>';}).join('')+'</select>':'')+'</div><h3>'+esc(sc.name)+' ('+dd(sc.from)+' to '+dd(sc.to)+')</h3><div class="sub">Updated '+esc(sc.updated)+' &middot; refreshed 4 times a day from invoices (net of credit notes)</div></div>';
   h+='<div class="grid"><div class="card kpi"><div class="l">Sales target</div><div class="v">'+lk(kp.sales||0)+'</div><div class="l">of '+lk(r.sales_target||kp.starget||0)+' ('+pc(kp.sales||0,r.sales_target||kp.starget)+'%)</div>'+bar(kp.sales||0,r.sales_target||kp.starget)+'</div>'+
      '<div class="card kpi grn"><div class="l">Collection target</div><div class="v">'+lk(kp.coll||0)+'</div><div class="l">of '+lk(r.coll_target||kp.ctarget||0)+' ('+pc(kp.coll||0,r.coll_target||kp.ctarget)+'%)</div>'+bar(kp.coll||0,r.coll_target||kp.ctarget)+'</div>'+
      '<div class="card kpi"><div class="l">Incentive earned so far</div><div class="v">'+inr(r.total_earned)+'</div><div class="l">of '+(r.has_targets?'up to '+inr(r.total_max):'max - item targets awaited')+'</div></div></div>';
