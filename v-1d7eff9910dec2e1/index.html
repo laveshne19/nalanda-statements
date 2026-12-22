@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Overdue Visit List - Nalanda Enterprises</title>
+<style>
+:root{--ink:#14213d;--mut:#5c677d;--line:#d6dbe4;--bg:#f4f6fa;--card:#fff;--acc:#1d4ed8;--red:#b91c1c;--org:#c2410c;--grn:#15803d}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+header{background:var(--ink);color:#fff;padding:14px 16px}header h1{margin:0;font-size:19px}header p{margin:4px 0 0;font-size:13px;opacity:.85}
+main{padding:12px;max-width:1300px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}.kpi b{display:block;font-size:20px;margin-top:2px}.kpi span{font-size:12px;color:var(--mut);font-weight:600}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+label{font-size:12px;font-weight:700;color:var(--mut);display:block;margin-bottom:3px}
+select,input{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;font-size:15px;background:#fff;color:var(--ink)}
+button{padding:9px 12px;border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer}
+button.ghost{background:#fff;color:var(--acc)}button:focus-visible,select:focus-visible,input:focus-visible,tr:focus-visible{outline:3px solid #f59e0b;outline-offset:1px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.tabs button{background:#fff;color:var(--ink);border-color:var(--line)}.tabs button[aria-selected=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{border:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+th{background:#e8edf6;font-weight:800;position:sticky;top:0;cursor:pointer;white-space:nowrap}td.n,th.n{text-align:right;white-space:nowrap}
+tbody tr.p{cursor:pointer}tbody tr.p:hover{background:#eef3ff}.wrap{overflow:auto;max-height:70vh}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 6px;border-radius:999px;background:#eef2ff;color:#3730a3;margin:1px}
+.d60{color:var(--red);font-weight:800}.d45{color:var(--org);font-weight:800}.mut{color:var(--mut);font-size:13px}
+#lock{max-width:420px;margin:60px auto}#stmt{display:none}
+.stmt-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.stmt-head h2{margin:0;font-size:20px}
+tfoot td{font-weight:800;background:#fdf2e9}
+.print-only{display:none}
+@media print{
+ body{background:#fff;font-size:12px;font-weight:600}header,.no-print,.filters,.tabs{display:none!important}main{padding:0;max-width:none}
+ .card{border:none;padding:0;margin:0 0 10px}.wrap{max-height:none;overflow:visible}th{position:static}
+ table{font-size:11.5px}th,td{padding:4px 5px;border:1px solid #444}.print-only{display:block}
+ body.print-stmt #list{display:none!important}body.print-list #stmt{display:none!important}
+ @page{size:A4;margin:10mm}
+}
+</style>
+</head>
+<body>
+<header><h1>Nalanda Enterprises - Overdue Visit List (30+ days)</h1><p id="sub">Loading...</p></header>
+<main>
+<div id="lock" class="card" hidden>
+  <h2 style="margin-top:0">Enter passcode</h2>
+  <form id="lf"><label for="pw">Passcode</label><input id="pw" autocomplete="off" autocapitalize="characters"><div style="margin-top:10px"><button type="submit">Open</button></div></form>
+  <p id="lerr" class="mut" role="alert"></p>
+</div>
+
+<section id="list" hidden>
+  <div class="print-only"><h2 style="margin:0">Nalanda Enterprises - Overdue parties (30+ days)</h2><p id="psub"></p></div>
+  <div class="kpis" id="kpis" aria-live="polite"></div>
+  <div class="card no-print" style="margin-top:12px">
+    <div class="filters">
+      <div><label for="q">Search party / phone</label><input id="q" type="search" placeholder="Type a name..."></div>
+      <div><label for="fsp">Salesperson</label><select id="fsp"></select></div>
+      <div><label for="frt">Route / area</label><select id="frt"></select></div>
+      <div><label for="fst">State</label><select id="fst"></select></div>
+      <div><label for="fct">City</label><select id="fct"></select></div>
+      <div><label for="fdays">Oldest bill age</label><select id="fdays">
+        <option value="30">All above 30 days</option><option value="45">Above 45 days</option><option value="60">Above 60 days</option><option value="90">Above 90 days</option><option value="120">Above 120 days</option><option value="180">Above 180 days</option></select></div>
+      <div><label for="famt">Overdue (30+) at least Rs.</label><select id="famt"><option value="0">Any amount</option><option value="5000">5,000</option><option value="10000">10,000</option><option value="25000">25,000</option><option value="50000">50,000</option><option value="100000">1,00,000</option><option value="250000">2,50,000</option></select></div>
+      <div><label for="fsort">Sort by</label><select id="fsort"><option value="o30">Overdue 30+ (high first)</option><option value="bal">Total outstanding (high first)</option><option value="age">Oldest bill (oldest first)</option><option value="n">Party name (A-Z)</option><option value="city">City (A-Z)</option><option value="route">Route (A-Z)</option><option value="sp">Salesperson (A-Z)</option></select></div>
+    </div>
+    <div class="row" style="margin-top:10px"><button type="button" id="reset" class="ghost">Clear filters</button><button type="button" id="plist">Print this list</button><button type="button" id="psum" class="ghost">Print summary</button><span class="mut" id="cnt"></span></div>
+  </div>
+  <div class="card">
+    <div class="tabs" role="tablist" aria-label="Summary view">
+      <button role="tab" aria-selected="true" data-g="sp">By salesperson</button><button role="tab" aria-selected="false" data-g="route">By route</button>
+      <button role="tab" aria-selected="false" data-g="city">By city</button><button role="tab" aria-selected="false" data-g="state">By state</button><button role="tab" aria-selected="false" data-g="age">By days</button>
+    </div>
+    <div class="wrap" style="max-height:40vh"><table id="sumt"></table></div>
+  </div>
+  <div class="card" id="partycard">
+    <h2 style="margin:0 0 8px;font-size:17px">Parties <span class="mut">(tap a party for its statement)</span></h2>
+    <div class="wrap"><table id="pt"></table></div>
+  </div>
+</section>
+
+<section id="stmt" class="card">
+  <div class="row no-print" style="margin-bottom:10px"><button type="button" id="back" class="ghost">&larr; Back to list</button><button type="button" id="pst">Print statement</button></div>
+  <div id="sbody"></div>
+</section>
+</main>
+<script>
+"use strict";
+const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const inr=n=>(n<0?"-":"")+"Rs."+Math.abs(Math.round(n)).toLocaleString("en-IN");
+const inr2=n=>Math.abs(n)<0.005?"":(n<0?"-":"")+Math.abs(n).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+const fd=d=>{if(!d)return"";const s=String(d);const y=s.length===8?s.slice(0,4)+"-"+s.slice(4,6)+"-"+s.slice(6):s;const t=new Date(y+"T00:00:00");return isNaN(t)?s:t.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}).replace(/ /g,"-")};
+const dcls=a=>a>60?"d60":a>45?"d45":"";
+let D=null, rows=[], sumG="sp", sortKey="o30", scrollY=0;
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function unlock(pw){
+  const e=await (await fetch("data.enc",{cache:"no-store"})).json();
+  const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
+  const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt:b64(e.salt),iterations:e.iter,hash:"SHA-256"},k,{name:"AES-GCM",length:256},false,["decrypt"]);
+  const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64(e.iv)},key,b64(e.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+function opts(sel,vals,all){sel.innerHTML=`<option value="">${all}</option>`+vals.map(v=>`<option>${esc(v)}</option>`).join("")}
+function init(){
+  const P=D.parties, m=D.meta;
+  $("#sub").textContent=`Prepared for ${m.who} on ${m.made} - salesperson parties with dues older than 30 days - statements from ${m.from}`;
+  $("#psub").textContent=$("#sub").textContent;
+  opts($("#fsp"),[...new Set(P.flatMap(p=>p.sp))].sort(),"All salespersons");
+  opts($("#frt"),[...new Set(P.map(p=>p.route))].sort(),"All routes");
+  opts($("#fst"),[...new Set(P.map(p=>p.state))].sort(),"All states");
+  cities();
+  ["q","fsp","frt","fst","fct","fdays","famt","fsort"].forEach(id=>$("#"+id).addEventListener(id==="q"?"input":"change",()=>{if(id==="fst"||id==="frt")cities();if(id==="fsort")sortKey=$("#fsort").value;render()}));
+  $("#reset").onclick=()=>{["q","fsp","frt","fst","fct"].forEach(i=>$("#"+i).value="");$("#fdays").value="30";$("#famt").value="0";$("#fsort").value="o30";sortKey="o30";cities();render()};
+  document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{sumG=b.dataset.g;document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",x===b));renderSum()});
+  $("#plist").onclick=()=>{document.body.className="print-list";$("#partycard").hidden=false;window.print()};
+  $("#psum").onclick=()=>{document.body.className="print-list";$("#partycard").hidden=true;window.print();$("#partycard").hidden=false};
+  $("#pst").onclick=()=>{document.body.className="print-stmt";window.print()};
+  $("#back").onclick=()=>{history.back()};
+  window.addEventListener("popstate",()=>{if(!location.hash.includes("p="))showList()});
+  $("#list").hidden=false; render();
+}
+function cities(){const st=$("#fst").value, rt=$("#frt").value, cur=$("#fct").value;
+  const v=[...new Set(D.parties.filter(p=>(!st||p.state===st)&&(!rt||p.route===rt)).map(p=>p.city))].sort();
+  opts($("#fct"),v,"All cities"); if(v.includes(cur))$("#fct").value=cur}
+function filtered(){
+  const q=$("#q").value.trim().toLowerCase(), sp=$("#fsp").value, rt=$("#frt").value, st=$("#fst").value, ct=$("#fct").value, dmin=+$("#fdays").value, amin=+$("#famt").value;
+  return D.parties.filter(p=>(!q||p.n.toLowerCase().includes(q)||String(p.ph).includes(q))&&(!sp||p.sp.includes(sp))&&(!rt||p.route===rt)&&(!st||p.state===st)&&(!ct||p.city===ct)&&(p.age>dmin||dmin<=30)&&p.o30>=amin);
+}
+function render(){
+  rows=filtered();
+  const s=k=>rows.reduce((a,p)=>a+(p[k]||0),0);
+  $("#kpis").innerHTML=[["Parties",rows.length.toLocaleString("en-IN")],["Total outstanding",inr(s("bal"))],["Overdue 30+ days",inr(s("o30"))],["31-45 days",inr(s("b3145"))],["46-60 days",inr(s("b4660"))],["Above 60 days",inr(s("o60"))]].map(([a,b])=>`<div class="kpi"><span>${a}</span><b>${b}</b></div>`).join("");
+  $("#cnt").textContent=`${rows.length} of ${D.parties.length} parties shown`;
+  const key=sortKey, srt=[...rows].sort((a,b)=>key==="n"||key==="city"||key==="route"?String(a[key]).localeCompare(String(b[key])):key==="sp"?a.sp.join().localeCompare(b.sp.join()):key==="age"?b.age-a.age:b[key]-a[key]);
+  $("#pt").innerHTML=`<thead><tr><th>#</th><th>Party</th><th>Salesperson</th><th>City</th><th>Route</th><th>Phone</th><th class="n">Total outstanding</th><th class="n">Overdue 30+</th><th class="n">31-45</th><th class="n">46-60</th><th class="n">60+</th><th class="n">Oldest bill (days)</th><th>Last payment</th></tr></thead><tbody>`+
+    srt.map((p,i)=>`<tr class="p" tabindex="0" data-i="${D.parties.indexOf(p)}"><td>${i+1}</td><td><b>${esc(p.n)}</b></td><td>${p.sp.map(x=>`<span class="tag">${esc(x)}</span>`).join("")}</td><td>${esc(p.city)}<div class="mut">${esc(p.state)}</div></td><td class="mut">${esc(p.route)}</td><td>${p.ph?`<a href="tel:${esc(p.ph)}">${esc(p.ph)}</a>`:""}</td><td class="n">${inr2(p.bal)}</td><td class="n"><b>${inr2(p.o30)}</b></td><td class="n">${inr2(p.b3145)}</td><td class="n">${inr2(p.b4660)}</td><td class="n">${inr2(p.o60)}</td><td class="n ${dcls(p.age)}">${p.age||""}</td><td>${p.lr?fd(p.lr)+"<div class=mut>"+inr(p.lra)+"</div>":"-"}</td></tr>`).join("")+
+    `</tbody><tfoot><tr><td></td><td>TOTAL (${rows.length})</td><td></td><td></td><td></td><td></td><td class="n">${inr2(s("bal"))}</td><td class="n">${inr2(s("o30"))}</td><td class="n">${inr2(s("b3145"))}</td><td class="n">${inr2(s("b4660"))}</td><td class="n">${inr2(s("o60"))}</td><td></td><td></td></tr></tfoot>`;
+  document.querySelectorAll("#pt tbody tr").forEach(tr=>{const go=()=>openStmt(+tr.dataset.i);tr.onclick=go;tr.onkeydown=e=>{if(e.key==="Enter")go()}});
+  renderSum();
+}
+function ageBand(a){return a>180?"Above 180 days":a>120?"121-180 days":a>90?"91-120 days":a>60?"61-90 days":a>45?"46-60 days":"31-45 days"}
+function renderSum(){
+  const g={};
+  rows.forEach(p=>{const ks=sumG==="sp"?p.sp:[sumG==="age"?ageBand(p.age):p[sumG]];ks.forEach(k=>{const x=g[k]||(g[k]={n:0,bal:0,o30:0,o60:0});x.n++;x.bal+=p.bal;x.o30+=p.o30;x.o60+=p.o60})});
+  const lab={sp:"Salesperson",route:"Route / area",city:"City",state:"State",age:"Oldest bill"}[sumG];
+  const ks=Object.keys(g).sort((a,b)=>g[b].o30-g[a].o30);
+  $("#sumt").innerHTML=`<thead><tr><th>${lab}</th><th class="n">Parties</th><th class="n">Total outstanding</th><th class="n">Overdue 30+</th><th class="n">Above 60 days</th></tr></thead><tbody>`+
+    ks.map(k=>`<tr><td><b>${esc(k)}</b></td><td class="n">${g[k].n}</td><td class="n">${inr2(g[k].bal)}</td><td class="n"><b>${inr2(g[k].o30)}</b></td><td class="n">${inr2(g[k].o60)}</td></tr>`).join("")+`</tbody>`+
+    (sumG==="sp"?`<tfoot><tr><td colspan="5" class="mut">Parties shared by two salespersons are counted under each of them.</td></tr></tfoot>`:"");
+}
+function openStmt(i){
+  const p=D.parties[i]; scrollY=window.scrollY;
+  history.pushState({}, "", location.pathname+location.search+location.hash.replace(/&p=\d+/,"")+"&p="+i);
+  let run=p.ob, dr=0, cr=0;
+  const st=p.st.map(e=>{dr+=e[3];cr+=e[4];run=e[5];return `<tr><td>${fd(e[0])}</td><td>${esc(e[1])}</td><td>${esc(e[2])}</td><td class="mut">${esc(e[6]||"")}</td><td class="n">${inr2(e[3])}</td><td class="n">${inr2(e[4])}</td><td class="n">${inr2(Math.abs(e[5]))} ${e[5]>=0?"Dr":"Cr"}</td></tr>`}).join("");
+  const bills=p.bills.map(b=>`<tr><td>${esc(b[0])}</td><td>${fd(b[1])}</td><td class="n">${inr2(b[2])}</td><td class="n"><b>${inr2(b[3])}</b></td><td class="n ${dcls(b[4])}">${b[4]??""}</td></tr>`).join("");
+  const bsum=p.bills.reduce((a,b)=>a+(b[3]||0),0);
+  $("#sbody").innerHTML=`<div class="stmt-head"><div><h2>${esc(p.n)}</h2><div>${esc(p.addr)} ${esc(p.city)}${p.pin?" - "+esc(p.pin):""}, ${esc(p.state)}</div>
+    <div>${p.ph?"Phone: <a href='tel:"+esc(p.ph)+"'>"+esc(p.ph)+"</a> | ":""}Salesperson: ${p.sp.map(esc).join(", ")} | Route: ${esc(p.route)}</div></div>
+    <div style="text-align:right"><div class="mut">Nalanda Enterprises</div><div>Statement as on ${fd(D.meta.today)}</div></div></div>
+    <div class="kpis" style="margin:10px 0"><div class="kpi"><span>Total outstanding</span><b>${inr(p.bal)}</b></div><div class="kpi"><span>Overdue 30+ days</span><b>${inr(p.o30)}</b></div><div class="kpi"><span>Above 60 days</span><b>${inr(p.o60)}</b></div><div class="kpi"><span>Oldest open bill</span><b>${p.age||"-"} days</b></div><div class="kpi"><span>Last payment</span><b style="font-size:15px">${p.lr?fd(p.lr)+" - "+inr(p.lra):"-"}</b></div></div>
+    <h3 style="margin:12px 0 6px">Open (unpaid) bills</h3>
+    <table><thead><tr><th>Bill no</th><th>Bill date</th><th class="n">Bill amount</th><th class="n">Still unpaid</th><th class="n">Days</th></tr></thead><tbody>${bills||"<tr><td colspan=5>-</td></tr>"}</tbody>
+    <tfoot><tr><td colspan="3">Total unpaid on bills${p.older>=1?" (+ old balance without bill date Rs."+Math.round(p.older).toLocaleString("en-IN")+")":""}</td><td class="n">${inr2(bsum)}</td><td></td></tr></tfoot></table>
+    <h3 style="margin:14px 0 6px">Ledger statement from ${esc(D.meta.from)}</h3>
+    <table><thead><tr><th>Date</th><th>Type</th><th>No.</th><th>Narration</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Balance</th></tr></thead>
+    <tbody><tr><td>${esc(D.meta.from)}</td><td colspan="3"><b>Opening balance</b></td><td></td><td></td><td class="n"><b>${inr2(Math.abs(p.ob))} ${p.ob>=0?"Dr":"Cr"}</b></td></tr>${st}</tbody>
+    <tfoot><tr><td colspan="4">Closing balance</td><td class="n">${inr2(dr)}</td><td class="n">${inr2(cr)}</td><td class="n">${inr2(Math.abs(run))} ${run>=0?"Dr":"Cr"}</td></tr></tfoot></table>`;
+  $("#list").hidden=true; $("#stmt").style.display="block"; window.scrollTo(0,0); $("#back").focus();
+}
+function showList(){ $("#stmt").style.display="none"; $("#list").hidden=false; window.scrollTo(0,scrollY); }
+(async()=>{
+  const h=new URLSearchParams(location.hash.slice(1)); const k=h.get("k");
+  const go=async pw=>{try{D=await unlock(pw);$("#lock").hidden=true;init();}catch(e){$("#lock").hidden=false;$("#sub").textContent="Locked";$("#lerr").textContent=pw?"Wrong passcode.":""}};
+  $("#lf").onsubmit=e=>{e.preventDefault();go($("#pw").value.trim().toUpperCase())};
+  if(k) await go(k); else {$("#lock").hidden=false;$("#sub").textContent="Locked"}
+})();
+</script>
+</body>
+</html>
