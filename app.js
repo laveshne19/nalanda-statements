@@ -252,7 +252,20 @@ function pdcCard(pdc){
   return'<div class="card"><h3>Post-dated cheques already booked - '+inr(tp)+'</h3><div class="wrap"><table><tr><th>Party</th><th>Cheque date</th><th>Cheque no</th><th class="r">Amount</th></tr>'+pdc.map(function(c){return'<tr><td class="name">'+esc(c.party)+'</td><td>'+dd(c.date)+'</td><td>'+esc(c.no)+'</td><td class="r">'+inr(c.amt)+'</td></tr>';}).join('')+'</table></div>'+(pdc.length?'':'<div class="sub">No post-dated cheques.</div>')+'</div>';
 }
 /* Cash khata: live ledger of every Cash Account party (opening + DCCASH invoices - receipts), fed from the Cash Khata app / Zoho Books */
+function sheetKhata(k,adm){
+  var parts=k.parties||[],t=k.totals||{},q=(S.q||'').toLowerCase(),sps={};parts.forEach(function(p){sps[p.salesperson||'Unassigned']=1;});
+  var list=parts.filter(function(p){return(!S.ckf||(p.salesperson||'Unassigned')===S.ckf)&&(!q||p.name.toLowerCase().indexOf(q)>=0)&&(S.ckall||Math.abs(p.outstanding)>=1);});
+  var sum=function(f){return list.reduce(function(s,p){return s+(p[f]||0);},0);};
+  var h='<div class="grid"><div class="card kpi"><div class="l">Cash outstanding</div><div class="v">'+inr(t.outstanding||0)+'</div><div class="l">'+(t.with_balance||0)+' parties with balance</div></div>'+
+    '<div class="card kpi"><div class="l">Days counted up to</div><div class="v">'+dd(k.today)+'</div><div class="l">'+esc(String(k.as_of||'').split('|')[0])+'</div></div></div>';
+  h+='<div class="card noprint"><div class="row"><input class="s" id="q" placeholder="Search party" value="'+esc(S.q||'')+'">'+(adm?'<select id="ckf"><option value="">All salespeople</option>'+Object.keys(sps).sort().map(function(n){return'<option '+(S.ckf===n?'selected':'')+'>'+esc(n)+'</option>';}).join('')+'</select>':'')+'<label class="sub"><input type="checkbox" id="ckall" '+(S.ckall?'checked':'')+'> show cleared parties</label></div></div>';
+  h+='<div class="card"><h3>Cash receivables - '+inr(sum('outstanding'))+' ('+list.length+' parties)</h3><div class="sub">Tap a party to open its full ledger. Days = from the date of the oldest bill still unpaid (payments are set against the oldest bills first).</div><div class="wrap"><table><tr><th>Party</th>'+(adm?'<th>Salesperson</th>':'')+'<th class="r">Billing</th><th class="r">Received</th><th class="r">Balance</th><th>Oldest unpaid bill</th><th>Days</th><th>Last payment</th></tr>'+
+    list.map(function(p){return'<tr class="click o'+(p.days==null?0:ageCls(p.days))+'" data-ck="'+esc(p.customer_id)+'"><td class="name">'+esc(p.name)+' &rsaquo;</td>'+(adm?'<td>'+esc(p.salesperson||'')+'</td>':'')+'<td class="r">'+inr(p.total_sales)+'</td><td class="r">'+inr(p.total_received)+'</td><td class="r"><b>'+inr(p.outstanding)+'</b></td><td>'+(p.since?dd(p.since):(p.outstanding>0.5?'<span class="sub">no date in sheet</span>':'-'))+'</td><td>'+(p.days==null?'-':ageBadge(p.days))+'</td><td class="sub">'+(p.last_payment?dd(p.last_payment):'-')+'</td></tr>';}).join('')+
+    '</table></div>'+(list.length?'':'<div class="sub">No cash parties match.</div>')+'</div>';
+  return h+pdcCard(S.d.pdc||[]);
+}
 function khataView(k,adm){
+  if(k.source==='sheet')return sheetKhata(k,adm);
   var parts=k.parties||[],h='',t=k.totals||{};
   var sps={};parts.forEach(function(p){sps[p.salesperson||'Unassigned']=1;});
   var q=(S.q||'').toLowerCase();
@@ -330,8 +343,8 @@ function khataPartyView(p){
      '<tr><td colspan="3"><b>Total pending</b></td><td class="r"><b>'+inr(p.outstanding)+'</b></td><td></td></tr></table></div></div>';}
   else if(p.outstanding<-0.5)h+='<div class="card"><b>Advance with us: '+inr(-p.outstanding)+'</b></div>';
   h+='<div class="card"><h3>Cash ledger</h3><div class="sub">Opening balance as per khata '+inr(p.opening)+' &middot; '+lines.length+' entries &middot; updated '+esc(k.generated_at?new Date(k.generated_at).toLocaleString('en-IN'):'')+'</div><div class="wrap"><table class="nosort"><tr><th>Date</th><th>Particulars</th><th>Ref</th><th class="r">Debit</th><th class="r">Credit</th><th class="r">Balance</th></tr>'+
-     lines.map(function(l){return'<tr'+(l.manual?' style="background:#fff6e5"':'')+'><td>'+dd(l.date||'')+'</td><td>'+esc(l.type)+(l.mode?' <span class="sub">('+esc(l.mode)+')</span>':'')+(l.note?'<div class="sub">'+esc(l.note)+'</div>':'')+'</td><td class="sub">'+esc(l.ref||'')+'</td><td class="r">'+(l.debit?inr(l.debit):'')+'</td><td class="r">'+(l.credit?inr(l.credit):'')+'</td><td class="r">'+inr(l.balance)+'</td></tr>';}).join('')+
-     '<tr><td colspan="3"><b>Closing balance</b></td><td class="r"><b>'+inr(dr)+'</b></td><td class="r"><b>'+inr(cr)+'</b></td><td class="r"><b>'+inr(p.outstanding)+'</b></td></tr></table></div><div class="sub">Debit = cash sale / opening, Credit = cash or UPI received / credit note. Positive balance = party owes Nalanda Enterprises.</div></div>';
+     lines.map(function(l){return'<tr'+(l.manual?' style="background:#fff6e5"':'')+'><td>'+dd(l.date||'')+(l.same_day?' *':'')+'</td><td>'+esc(l.type)+(l.mode?' <span class="sub">('+esc(l.mode)+')</span>':'')+(l.note?'<div class="sub">'+esc(l.note)+'</div>':'')+'</td><td class="sub">'+esc(l.ref||'')+'</td><td class="r">'+(l.debit?inr(l.debit):'')+'</td><td class="r">'+(l.credit?inr(l.credit):'')+'</td><td class="r">'+inr(l.balance)+'</td></tr>';}).join('')+
+     '<tr><td colspan="3"><b>Closing balance</b></td><td class="r"><b>'+inr(dr)+'</b></td><td class="r"><b>'+inr(cr)+'</b></td><td class="r"><b>'+inr(p.outstanding)+'</b></td></tr></table></div><div class="sub">Debit = bill, Credit = payment received. * = no date written on this line in the sheet, taken from the line above. Positive balance = party owes Nalanda Enterprises.</div></div>';
   return h;
 }
 function khataWaText(p){
