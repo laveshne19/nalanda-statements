@@ -171,6 +171,9 @@ function openStmt(i){
     <div>${p.ph?"Phone: <a href='tel:"+esc(p.ph)+"'>"+esc(p.ph)+"</a> | ":""}Salesperson: ${p.sp.map(esc).join(", ")} | Route: ${esc(p.route)}</div></div>
     <div style="text-align:right"><div class="mut">Nalanda Enterprises</div><div>Statement as on ${fd(D.meta.today)}</div></div></div>
     <div class="kpis" style="margin:10px 0"><div class="kpi"><span>Total outstanding</span><b>${inr(p.bal)}</b></div><div class="kpi"><span>Overdue 30+ days</span><b>${inr(p.o30)}</b></div><div class="kpi"><span>Above 60 days</span><b>${inr(p.o60)}</b></div><div class="kpi"><span>Oldest open bill</span><b>${p.age||"-"} days</b></div><div class="kpi"><span>Last payment</span><b style="font-size:15px">${p.lr?fd(p.lr)+" - "+inr(p.lra):"-"}</b></div></div>
+    <h3 style="margin:12px 0 6px">All payments received from 1-Apr-2026 ${p.pays?"("+p.pays.length+")":""}</h3>
+    <table><thead><tr><th>Date</th><th>Voucher / cheque no</th><th>Narration</th><th class="n">Amount</th></tr></thead><tbody>${(p.pays||[]).map(r=>`<tr${r[2]<0?' style="color:#c62828"':''}><td>${fd(r[0])}</td><td>${esc(r[1])}</td><td class="mut">${esc(r[3]||"")}</td><td class="n">${inr2(r[2])}</td></tr>`).join("")||"<tr><td colspan=4>No payment received since 1-Apr-2026</td></tr>"}</tbody>
+    <tfoot><tr><td colspan="3">Total received since 1-Apr-2026</td><td class="n">${inr2(p.paid||0)}</td></tr></tfoot></table>
     <h3 style="margin:12px 0 6px">Open (unpaid) bills</h3>
     <table><thead><tr><th>Bill no</th><th>Bill date</th><th class="n">Bill amount</th><th class="n">Still unpaid</th><th class="n">Days</th></tr></thead><tbody>${bills||"<tr><td colspan=5>-</td></tr>"}</tbody>
     <tfoot><tr><td colspan="3">Total unpaid on bills${p.older>=1?" (+ old balance without bill date Rs."+Math.round(p.older).toLocaleString("en-IN")+")":""}</td><td class="n">${inr2(bsum)}</td><td></td></tr></tfoot></table>
